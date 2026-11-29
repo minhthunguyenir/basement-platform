@@ -35,3 +35,13 @@ export const COPY_STATUS_LABELS: Record<string, string> = {
   damaged: "Hư hỏng",
   lost: "Thất lạc",
 };
+
+export const LOAN_TYPE_LABELS = {
+  take_home: "Mang về",
+  in_place: "Đọc tại chỗ",
+} as const;
+
+export const SEATING_TYPE_LABELS = {
+  laptop: "Chỗ ngồi có laptop",
+  no_laptop: "Chỗ ngồi không laptop",
+} as const;

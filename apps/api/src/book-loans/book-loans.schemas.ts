@@ -22,14 +22,26 @@ export const listBookLoansQuerySchema = z.object({
 });
 export type ListBookLoansQueryDto = z.infer<typeof listBookLoansQuerySchema>;
 
+export const loanTypeEnum = z.enum(['take_home', 'in_place']);
+
+export const activeSessionsQuerySchema = z.object({
+  userId: uuidSchema,
+  branchId: uuidSchema.optional(),
+});
+
 export const createBookLoanSchema = z
   .object({
     userId: uuidSchema.optional(),
     email: z.string().trim().email('Email thành viên không hợp lệ').optional(),
     bookCopyId: uuidSchema.optional(),
     barcode: z.string().trim().min(1).max(64).optional(),
+    /** take_home = mang về (cọc + hạn theo ngày); in_place = đọc tại chỗ (gắn phiên ngồi, không cọc). */
+    loanType: loanTypeEnum.default('take_home'),
+    /** Chỉ dùng cho in_place: phiên ngồi cụ thể; bỏ trống = phiên đang mở của độc giả tại chi nhánh của bản sao. */
+    seatSessionId: uuidSchema.optional(),
+    /** take_home: mặc định +7 ngày. in_place: mặc định hết ngày hôm nay, không được vượt quá hết ngày. */
     dueAt: z.coerce.date().optional(),
-    /** Tiền cọc (VND); bỏ trống = mức cọc mặc định của chi nhánh (branches.default_deposit_amount). */
+    /** Tiền cọc (VND). take_home: bỏ trống = mức cọc mặc định của chi nhánh. in_place: luôn 0. */
     depositAmount: z.coerce.number().int().min(0).max(100_000_000).optional(),
   })
   .refine((v) => v.userId || v.email, { message: 'Cần chọn độc giả (userId hoặc email).', path: ['userId'] })
@@ -50,10 +62,15 @@ export const searchMembersQuerySchema = z.object({
   search: z.string().trim().min(1).max(100),
 });
 
-export const availableCopiesQuerySchema = z.object({
-  search: z.string().trim().max(100).optional(),
-  branchId: uuidSchema.optional(),
-});
+export const availableCopiesQuerySchema = z
+  .object({
+    /** Từ khóa tìm theo mã vạch, tên sách hoặc tác giả (không phân biệt hoa thường). `q` là bí danh của `search`. */
+    q: z.string().trim().max(100).optional(),
+    search: z.string().trim().max(100).optional(),
+    branchId: uuidSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(30).default(20),
+  })
+  .transform(({ q, search, ...rest }) => ({ ...rest, search: q || search || undefined }));
 
 export const loanStatsQuerySchema = z.object({
   branchId: uuidSchema.optional(),

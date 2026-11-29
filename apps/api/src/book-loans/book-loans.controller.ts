@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types';
 import { BookLoansService } from './book-loans.service';
 import {
+  activeSessionsQuerySchema,
   availableCopiesQuerySchema,
   createBookLoanSchema,
   listBookLoansQuerySchema,
@@ -52,7 +53,14 @@ export class BookLoansController {
   @ApiOperation({ summary: 'Bản sao đang sẵn sàng để cho mượn (owner/staff)' })
   availableCopies(@CurrentUser() user: AuthUser, @Query() rawQuery: Record<string, unknown>) {
     const q = parseZod(availableCopiesQuerySchema, rawQuery);
-    return this.service.findAvailableCopies(user, q.search, q.branchId);
+    return this.service.findAvailableCopies(user, q.search, q.branchId, q.limit);
+  }
+
+  @Get('active-sessions')
+  @ApiOperation({ summary: 'Phiên ngồi đang mở của một độc giả (để mượn đọc tại chỗ), có thể lọc theo chi nhánh (owner/staff)' })
+  activeSessions(@CurrentUser() user: AuthUser, @Query() rawQuery: Record<string, unknown>) {
+    const q = parseZod(activeSessionsQuerySchema, rawQuery);
+    return this.service.findActiveSessions(user, q.userId, q.branchId);
   }
 
   @Get(':id')

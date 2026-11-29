@@ -12,10 +12,10 @@ import {
   type ListBookLoansQueryDto,
   type ReturnBookLoanDto,
 } from './book-loans.schemas';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { DAY_MS, calculateLateFee, defaultInPlaceDueAt, overdueDays } from './book-loans.utils';
 
 const loanInclude = {
+  seat_sessions: { select: { id: true, status: true, seating_type: true, started_at: true, ended_at: true } },
   branches: { select: { id: true, code: true, name: true, late_fee_per_day: true, default_deposit_amount: true } },
   book_copies: {
     select: {
@@ -80,14 +80,14 @@ export class BookLoansService {
 
   /** Số ngày quá hạn (làm tròn lên) tính đến `at`; 0 nếu chưa quá hạn. */
   private overdueDays(dueAt: Date, at: Date): number {
-    const diff = at.getTime() - dueAt.getTime();
-    return diff > 0 ? Math.ceil(diff / DAY_MS) : 0;
+    return overdueDays(dueAt, at);
   }
 
   private serialize(loan: LoanRow, now = new Date()) {
     const {
       branches,
       book_copies,
+      seat_sessions: seatSession,
       users_book_loans_customer_id_organization_idTousers: customer,
       users_book_loans_issued_by_organization_idTousers: issuer,
       users_book_loans_received_by_organization_idTousers: receiver,
@@ -107,6 +107,16 @@ export class BookLoansService {
       displayStatus: isOverdue ? 'overdue' : rest.status,
       isOverdue,
       loanType: rest.loan_type,
+      /** Phiên ngồi gắn với phiếu (chỉ có khi in_place). Schema chưa có số ghế nên trả loại chỗ ngồi + giờ vào. */
+      seatSession: seatSession
+        ? {
+            id: seatSession.id,
+            status: seatSession.status,
+            seatingType: seatSession.seating_type,
+            startedAt: seatSession.started_at,
+            endedAt: seatSession.ended_at,
+          }
+        : null,
       loanedAt: rest.loaned_at,
       dueAt: rest.due_at,
       returnedAt: rest.returned_at,
@@ -123,7 +133,7 @@ export class BookLoansService {
       overdueDays,
       lateFeePerDay,
       estimatedLateFee: loan.status === 'active' ? overdueDays * lateFeePerDay : Number(rest.late_fee_amount),
-      canRenew: loan.status === 'active' && !isOverdue && totalDays + RENEW_DAYS <= MAX_TOTAL_LOAN_DAYS,
+      canRenew: loan.status === 'active' && rest.loan_type === 'take_home' && !isOverdue && totalDays + RENEW_DAYS <= MAX_TOTAL_LOAN_DAYS,
       branch: { id: branches.id, code: branches.code, name: branches.name },
       copy: { id: book_copies.id, barcode: book_copies.barcode, status: book_copies.status },
       book: book_copies.books,
@@ -249,13 +259,13 @@ export class BookLoansService {
         },
         select: { id: true, full_name: true, email: true, member_code: true },
         orderBy: { full_name: 'asc' },
-        take: 10,
+        take: 20,
       }),
     );
   }
 
   /** Bản sao đang sẵn sàng (available) để chọn khi lập phiếu (chỉ nhân viên). */
-  async findAvailableCopies(user: AuthUser, search?: string, branchId?: string) {
+  async findAvailableCopies(user: AuthUser, search?: string, branchId?: string, limit = 20) {
     const scope = await this.getScope(user);
     this.assertStaff(scope);
     return this.prisma.withContext(this.ctx(user), (tx) =>
@@ -271,6 +281,7 @@ export class BookLoansService {
                 OR: [
                   { barcode: { contains: search, mode: 'insensitive' } },
                   { books: { title: { contains: search, mode: 'insensitive' } } },
+                  { books: { authors: { contains: search, mode: 'insensitive' } } },
                 ],
               }
             : {}),
@@ -282,9 +293,40 @@ export class BookLoansService {
           books: { select: { title: true, authors: true } },
         },
         orderBy: { barcode: 'asc' },
-        take: 10,
+        take: limit,
       }),
     );
+  }
+
+  /** Phiên ngồi đang mở (status = active) của độc giả, mới nhất trước; giới hạn theo chi nhánh nhân viên được phép. */
+  async findActiveSessions(user: AuthUser, userId: string, branchId?: string) {
+    const scope = await this.getScope(user);
+    this.assertStaff(scope);
+    if (branchId) this.assertBranchAccess(scope, branchId);
+    return this.prisma.withContext(this.ctx(user), async (tx) => {
+      const rows = await tx.seat_sessions.findMany({
+        where: {
+          organization_id: user.organizationId,
+          customer_id: userId,
+          status: 'active',
+          ended_at: null,
+          ...(branchId ? { branch_id: branchId } : scope.chainWide ? {} : { branch_id: { in: scope.branchIds } }),
+        },
+        select: {
+          id: true,
+          seating_type: true,
+          started_at: true,
+          branches: { select: { id: true, code: true, name: true } },
+        },
+        orderBy: { started_at: 'desc' },
+      });
+      return rows.map((s) => ({
+        id: s.id,
+        seatingType: s.seating_type,
+        startedAt: s.started_at,
+        branch: s.branches,
+      }));
+    });
   }
 
   async create(user: AuthUser, dto: CreateBookLoanDto) {
@@ -292,11 +334,19 @@ export class BookLoansService {
     this.assertStaff(scope);
 
     const now = new Date();
-    const dueAt = dto.dueAt ?? new Date(now.getTime() + DEFAULT_LOAN_DAYS * DAY_MS);
+    const inPlace = dto.loanType === 'in_place';
+    const dueAt = dto.dueAt ?? (inPlace ? defaultInPlaceDueAt(now) : new Date(now.getTime() + DEFAULT_LOAN_DAYS * DAY_MS));
     if (dueAt.getTime() <= now.getTime()) {
       throw new BadRequestException('Hạn trả phải sau thời điểm hiện tại.');
     }
-    if (dueAt.getTime() - now.getTime() > MAX_TOTAL_LOAN_DAYS * DAY_MS) {
+    if (inPlace) {
+      if (dueAt.getTime() > defaultInPlaceDueAt(now).getTime()) {
+        throw new BadRequestException('Mượn đọc tại chỗ chỉ được hẹn trả trong ngày hôm nay.');
+      }
+      if ((dto.depositAmount ?? 0) > 0) {
+        throw new BadRequestException('Mượn đọc tại chỗ không thu tiền cọc.');
+      }
+    } else if (dueAt.getTime() - now.getTime() > MAX_TOTAL_LOAN_DAYS * DAY_MS) {
       throw new BadRequestException(`Thời hạn mượn tối đa là ${MAX_TOTAL_LOAN_DAYS} ngày.`);
     }
 
@@ -339,12 +389,37 @@ export class BookLoansService {
         throw new BadRequestException(`Độc giả đang mượn ${activeCount} cuốn chưa trả, vượt giới hạn ${MAX_ACTIVE_LOANS} cuốn.`);
       }
 
+      // Đọc tại chỗ: chk_book_loans_session bắt buộc seat_session_id; fk gắn (session, branch) nên
+      // phiên phải thuộc đúng chi nhánh của bản sao. chk_book_loans_in_place_no_deposit: không cọc.
+      let seatSessionId: string | null = null;
+      if (inPlace) {
+        const session = await tx.seat_sessions.findFirst({
+          where: {
+            organization_id: user.organizationId,
+            customer_id: member.id,
+            branch_id: copy.branch_id,
+            status: 'active',
+            ended_at: null,
+            ...(dto.seatSessionId ? { id: dto.seatSessionId } : {}),
+          },
+          select: { id: true },
+          orderBy: { started_at: 'desc' },
+        });
+        if (!session) {
+          throw new BadRequestException('Khách hàng chưa có phiên ngồi đang hoạt động tại chi nhánh này để mượn đọc tại chỗ');
+        }
+        seatSessionId = session.id;
+      }
+
       // Tiền cọc: chk_book_loans_deposit yêu cầu cọc > 0 phải có phương thức và trạng thái cọc.
-      const branch = await tx.branches.findFirst({
-        where: { id: copy.branch_id, organization_id: user.organizationId },
-        select: { default_deposit_amount: true },
-      });
-      const deposit = BigInt(dto.depositAmount ?? Number(branch?.default_deposit_amount ?? 0));
+      let deposit = 0n;
+      if (!inPlace) {
+        const branch = await tx.branches.findFirst({
+          where: { id: copy.branch_id, organization_id: user.organizationId },
+          select: { default_deposit_amount: true },
+        });
+        deposit = BigInt(dto.depositAmount ?? Number(branch?.default_deposit_amount ?? 0));
+      }
 
       // 3. Giữ chỗ bản sao một cách nguyên tử (tránh 2 phiếu cùng lúc)
       const claimed = await tx.book_copies.updateMany({
@@ -361,8 +436,8 @@ export class BookLoansService {
           branch_id: copy.branch_id,
           book_copy_id: copy.id,
           customer_id: member.id,
-          // Phiếu lập tại quầy luôn là mượn mang về (loại in_place bắt buộc gắn seat_session_id).
-          loan_type: 'take_home',
+          loan_type: inPlace ? 'in_place' : 'take_home',
+          seat_session_id: seatSessionId,
           deposit_amount: deposit,
           deposit_method: deposit > 0n ? 'cash' : null,
           deposit_status: deposit > 0n ? 'held' : null,
@@ -393,11 +468,11 @@ export class BookLoansService {
         throw new BadRequestException('Phiếu mượn này đã được xử lý, không thể trả lại.');
       }
 
-      const suggestedFee = this.overdueDays(loan.due_at, now) * Number(loan.branches.late_fee_per_day);
-      const lostDefault = dto.result === 'lost' ? Number(loan.deposit_amount) : suggestedFee;
-      const fee = dto.lateFeeAmount ?? Math.min(lostDefault, Number(loan.deposit_amount));
-      // chk_book_loans_fee: 0 <= late_fee_amount <= deposit_amount (phí được trừ vào tiền cọc).
       const deposit = Number(loan.deposit_amount);
+      const perDay = Number(loan.branches.late_fee_per_day);
+      const autoFee = calculateLateFee(loan.due_at, now, perDay, deposit);
+      const fee = dto.lateFeeAmount ?? (dto.result === 'lost' ? deposit : autoFee);
+      // chk_book_loans_fee: 0 <= late_fee_amount <= deposit_amount (phí được trừ vào tiền cọc).
       if (fee > deposit) {
         throw new BadRequestException(
           deposit === 0
@@ -449,6 +524,7 @@ export class BookLoansService {
         throw new NotFoundException('Không tìm thấy phiếu mượn.');
       }
 
+      if (loan.loan_type === 'in_place') throw new BadRequestException('Không thể gia hạn phiếu mượn đọc tại chỗ');
       if (loan.status !== 'active') throw new BadRequestException('Chỉ phiếu đang mượn mới được gia hạn.');
       if (loan.due_at.getTime() < now.getTime()) {
         throw new BadRequestException('Phiếu đã quá hạn, không thể gia hạn. Vui lòng trả sách.');

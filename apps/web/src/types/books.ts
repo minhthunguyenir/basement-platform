@@ -19,7 +19,6 @@ export interface BookListItem {
   language: BookLanguage;
   description: string;
   categories: string[];
-  cover_url: string | null;
   totalCopies: number;
   availableCopies: number;
   branches: BranchStock[];
@@ -42,7 +41,6 @@ export interface BookDetail {
   language: BookLanguage;
   description: string;
   categories: string[];
-  cover_url: string | null;
   book_copies: BookCopyItem[];
 }
 
@@ -59,5 +57,4 @@ export interface BookPayload {
   language: BookLanguage;
   description: string;
   categories: string[];
-  coverUrl: string | null;
 }

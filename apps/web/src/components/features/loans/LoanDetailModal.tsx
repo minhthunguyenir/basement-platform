@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { LoanTypeBadge } from "./LoanTypeBadge";
 import { apiFetch } from "@/lib/api-client";
 import type { LoanItem } from "@/types/loans";
 import {
@@ -10,6 +11,7 @@ import {
   DEPOSIT_METHOD_LABELS,
   DEPOSIT_STATUS_LABELS,
   LOAN_STATUS_LABELS,
+  SEATING_TYPE_LABELS,
   formatDateTime,
   formatMoney,
 } from "./format";
@@ -85,6 +87,16 @@ export function LoanDetailModal({ loanId, initial, onClose }: { loanId: string; 
               {LOAN_STATUS_LABELS[loan.displayStatus]}
             </span>
           </Row>
+          <Row label="Hình thức mượn">
+            <LoanTypeBadge loan={loan} />
+          </Row>
+          {loan.seatSession && (
+            <Row label="Phiên ngồi">
+              {SEATING_TYPE_LABELS[loan.seatSession.seatingType]} · vào lúc{" "}
+              <span className="font-mono text-xs">{formatDateTime(loan.seatSession.startedAt)}</span>
+              <span className="font-mono text-xs text-neutral-600"> · #{loan.seatSession.id.slice(0, 8)}</span>
+            </Row>
+          )}
           <Row label="Lập phiếu">
             <span className="font-mono text-xs">{formatDateTime(loan.loanedAt)}</span> · {person(loan.issuedBy)}
           </Row>

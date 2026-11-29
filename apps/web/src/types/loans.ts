@@ -5,6 +5,23 @@ export type LoanDisplayStatus = LoanStatus | "overdue";
 export type LoanFilterStatus = "" | "active" | "overdue" | "completed" | "returned" | "lost";
 export type DepositStatus = "held" | "refunded" | "forfeited";
 export type DepositMethod = "cash" | "bank_transfer";
+export type LoanType = "take_home" | "in_place";
+export type SeatingType = "laptop" | "no_laptop";
+
+export interface LoanSeatSession {
+  id: string;
+  status: "active" | "closed" | "void";
+  seatingType: SeatingType;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface ActiveSessionOption {
+  id: string;
+  seatingType: SeatingType;
+  startedAt: string;
+  branch: { id: string; code: string; name: string };
+}
 
 export interface StaffRef {
   id: string;
@@ -24,6 +41,8 @@ export interface LoanItem {
   status: LoanStatus;
   displayStatus: LoanDisplayStatus;
   isOverdue: boolean;
+  loanType: LoanType;
+  seatSession: LoanSeatSession | null;
   loanedAt: string;
   dueAt: string;
   returnedAt: string | null;

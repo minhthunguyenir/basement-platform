@@ -1,5 +1,6 @@
 "use client";
 
+import { LoanTypeBadge } from "./LoanTypeBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -248,6 +249,9 @@ export function LoansView() {
                   <LoanMoney loan={loan} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
+                  <div className="mb-1">
+                    <LoanTypeBadge loan={loan} />
+                  </div>
                   <span
                     className={`inline-block shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${
                       loan.displayStatus === "overdue" || loan.displayStatus === "lost"
@@ -268,7 +272,7 @@ export function LoansView() {
                         Trả sách
                       </Button>
                     )}
-                    {loan.canRenew && (
+                    {loan.canRenew && loan.status === "active" && loan.loanType === "take_home" && (
                       <Button
                         variant="outline"
                         className="h-8 px-3 text-xs"

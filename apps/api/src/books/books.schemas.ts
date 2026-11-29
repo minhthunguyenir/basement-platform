@@ -24,7 +24,6 @@ export const createBookSchema = z.object({
   language: z.enum(['vi', 'en']).default('vi'),
   description: z.string().trim().min(1, 'Mô tả không được để trống').max(5000),
   categories: z.array(z.string().trim().min(1)).min(1, 'Chọn ít nhất 1 thể loại'),
-  coverUrl: z.string().url().nullable().optional(),
 });
 export type CreateBookDto = z.infer<typeof createBookSchema>;
 

@@ -11,7 +11,7 @@ const FIELD = "h-11 w-full border border-hairline bg-white px-3 text-sm text-ink
 
 interface BookFormModalProps {
   /** Có `book` = sửa, không có = thêm mới. */
-  book?: Pick<BookListItem | BookDetail, "id" | "title" | "authors" | "isbn" | "language" | "description" | "categories" | "cover_url">;
+  book?: Pick<BookListItem | BookDetail, "id" | "title" | "authors" | "isbn" | "language" | "description" | "categories">;
   onClose: () => void;
 }
 
@@ -22,7 +22,6 @@ export function BookFormModal({ book, onClose }: BookFormModalProps) {
   const [isbn, setIsbn] = useState(book?.isbn ?? "");
   const [language, setLanguage] = useState<BookLanguage>(book?.language ?? "vi");
   const [categories, setCategories] = useState(book?.categories.join(", ") ?? "");
-  const [coverUrl, setCoverUrl] = useState(book?.cover_url ?? "");
   const [description, setDescription] = useState(book?.description ?? "");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -56,7 +55,6 @@ export function BookFormModal({ book, onClose }: BookFormModalProps) {
       language,
       description: description.trim(),
       categories: tags,
-      coverUrl: coverUrl.trim() || null,
     });
   }
 
@@ -95,10 +93,6 @@ export function BookFormModal({ book, onClose }: BookFormModalProps) {
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Thể loại * <span className="text-xs font-normal text-neutral-600">(cách nhau bằng dấu phẩy)</span>
           <input className={FIELD} value={categories} onChange={(e) => setCategories(e.target.value)} placeholder="Tiểu thuyết, Kinh tế" />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          URL ảnh bìa
-          <input className={FIELD} type="url" value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} placeholder="https://..." />
         </label>
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Mô tả *

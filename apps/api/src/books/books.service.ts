@@ -201,7 +201,6 @@ export class BooksService {
             language: dto.language,
             description: dto.description,
             categories: dto.categories,
-            cover_url: dto.coverUrl ?? null,
           },
         });
       },
@@ -245,7 +244,6 @@ export class BooksService {
             ...(dto.language !== undefined ? { language: dto.language } : {}),
             ...(dto.description !== undefined ? { description: dto.description } : {}),
             ...(dto.categories !== undefined ? { categories: dto.categories } : {}),
-            ...(dto.coverUrl !== undefined ? { cover_url: dto.coverUrl } : {}),
           },
         });
       },

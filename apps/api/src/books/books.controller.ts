@@ -81,7 +81,6 @@ export class BooksController {
         publishedYear: { type: 'integer', example: 2017 },
         isbn: { type: 'string', example: '9780134494166' },
         description: { type: 'string', example: 'Sách test tạo mới từ Swagger' },
-        coverUrl: { type: 'string', example: 'https://covers.openlibrary.org/b/isbn/9780134494166-L.jpg' },
       },
     },
   })
@@ -104,7 +103,6 @@ export class BooksController {
         publishedYear: { type: 'integer', example: 2018 },
         isbn: { type: 'string', example: '9780134494166' },
         description: { type: 'string', example: 'Cập nhật mô tả đầu sách' },
-        coverUrl: { type: 'string', nullable: true, example: null },
       },
     },
   })

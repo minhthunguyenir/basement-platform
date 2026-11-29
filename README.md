@@ -482,6 +482,6 @@ Giao diện ứng dụng người dùng (`apps/web`) được thiết kế đồ
 
 - **Công nghệ & Quy chuẩn Kỹ thuật:**
   - **Công nghệ cốt lõi:** `Next.js` (App Router), `Tailwind CSS`, `shadcn/ui` (Radix UI), `lucide-react` (iconography), `TanStack Query` (quản lý server state).
-  - **Ngữ cảnh Đa chi nhánh (RLS):** Đồng bộ mã chi nhánh qua URL (`?branch=HCM`) và tự động gắn header `x-branch-code` trong mọi request API để kích hoạt PostgreSQL Row-Level Security.
+  - **Ngữ cảnh Đa chi nhánh (RLS):** Chi nhánh đang xem được đồng bộ qua URL (`?branch=HCM`) và thanh `BranchFolderTabs`, chỉ để lọc giao diện. Quyền xem chi nhánh do backend quyết định từ access token và bảng `user_roles` qua PostgreSQL Row-Level Security; web không gửi header chi nhánh.
   - **Xử lý Trạng thái Mạng:** Tích hợp sẵn `Skeleton` mô phỏng đúng khung hình để xử lý độ trễ khởi động lại (cold start 30–50s) của gói Render Free; xử lý độc lập mã lỗi `409 Conflict` khi xảy ra tranh chấp đặt chỗ đồng thời.
   - 📖 **Quy tắc chi tiết:** Tham khảo hướng dẫn phát triển toàn diện tại [FRONTEND_RULES.md](./apps/web/FRONTEND_RULES.md).

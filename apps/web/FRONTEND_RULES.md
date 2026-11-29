@@ -43,8 +43,9 @@ Cấm tự ý hardcode mã màu hoặc font chữ ngoài bộ chuẩn đã chố
 ---
 
 ## 3. Quản lý Ngữ cảnh Chi nhánh (Multi-Branch RLS)
-- **Single Source of Truth:** Mã chi nhánh hiện tại (`HCM` | `DAD` | `VCA`) được đồng bộ giữa tham số URL (`?branch=HCM`) và thanh `BranchFolderTabs`.
-- **Tự động đính kèm Header:** Mọi request từ `src/lib/api-client.ts` sang `apps/api` bắt buộc phải tự động gắn header `x-branch-code: <MÃ_CHI_NHÁNH>` để khớp với cơ chế Row-Level Security ở Backend.
+- **Single Source of Truth:** Mã chi nhánh hiện tại (`HCM` | `DAD` | `VCA`) được đồng bộ giữa tham số URL (`?branch=HCM`) và thanh `BranchFolderTabs` (`components/layout/BranchFolderTabs.tsx`; đọc mã đang chọn bằng `useSelectedBranchCode()`). Không có `?branch=` nghĩa là xem tất cả chi nhánh. Component đọc `?branch=` dùng `useSearchParams`, nên trang phải bọc nó trong `<Suspense>` (bắt buộc vì app bật `cacheComponents`).
+- **`?branch=` chỉ để lọc giao diện, không dùng để phân quyền:** Quyền xem chi nhánh do backend quyết định: API lấy người dùng từ access token, rồi PostgreSQL Row-Level Security tra bảng `user_roles`. Người dùng sửa được mọi thứ trình duyệt gửi đi (URL, header, body), nên không giá trị nào từ client được dùng để quyết định quyền. **Không gửi header `x-branch-code`**: API không đọc header này.
+- **Gọi API cho một chi nhánh:** Truyền `branchId` đúng chỗ endpoint yêu cầu (đường dẫn hoặc query), ví dụ `POST /branches/:branchId/seat-sessions`, `GET /books?branchId=`. Gọi vào chi nhánh không được giao thì API trả `403` hoặc `404`; giao diện phải hiện thông báo lỗi, không tự ẩn đi.
 - **Reset khi chuyển chi nhánh:** Ngay khi người dùng bấm sang tab chi nhánh khác, phải xóa ghế đang chọn tạm trong `BookingSummaryPanel` và gọi lại dữ liệu sơ đồ ghế + kho sách của chi nhánh mới.
 
 ---

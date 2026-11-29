@@ -109,6 +109,12 @@ export function CurrentUserPanel() {
         >
           Mở Thư viện Sách (/books) →
         </Link>
+        <Link
+          href="/occupancy"
+          className="inline-flex h-11 items-center justify-center rounded-full border border-hairline bg-white px-6 text-sm font-semibold text-ink transition-colors hover:bg-concrete"
+        >
+          Xem chỗ trống (/occupancy) →
+        </Link>
         <Button variant="outline" onClick={logout}>
           Đăng xuất
         </Button>

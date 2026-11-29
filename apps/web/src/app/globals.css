@@ -7,6 +7,9 @@
   --border-hairline: #d4d4d2;
   --ink-primary: #141414;
   --accent-orange: #df3b1e;
+  /* Chấm trạng thái: còn chỗ / hết chỗ (FRONTEND_RULES mục 2, Status Dots). */
+  --status-available: #15803d;
+  --status-occupied: #858582;
 }
 
 @theme inline {
@@ -15,6 +18,8 @@
   --color-hairline: var(--border-hairline);
   --color-ink: var(--ink-primary);
   --color-signal: var(--accent-orange);
+  --color-available: var(--status-available);
+  --color-occupied: var(--status-occupied);
   --font-sans: var(--font-jakarta);
   --font-mono: var(--font-jetbrains);
 }

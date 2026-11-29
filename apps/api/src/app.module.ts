@@ -5,11 +5,20 @@ import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { BooksModule } from './books/books.module';
+import { BookLoansModule } from './book-loans/book-loans.module';
 import { OccupancyModule } from './occupancy/occupancy.module';
 import { SeatSessionsModule } from './seat-sessions/seat-sessions.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, HealthModule, BooksModule, OccupancyModule, SeatSessionsModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    HealthModule,
+    BooksModule,
+    BookLoansModule,
+    OccupancyModule,
+    SeatSessionsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

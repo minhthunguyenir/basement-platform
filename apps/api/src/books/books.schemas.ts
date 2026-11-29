@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from '../common/uuid-schema';
 
 export const copyStatusEnum = z.enum(['available', 'on_loan', 'damaged', 'lost']);
 export type CopyStatus = z.infer<typeof copyStatusEnum>;
@@ -7,7 +8,7 @@ export const listBooksQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   category: z.string().trim().max(100).optional(),
   language: z.enum(['vi', 'en']).optional(),
-  branchId: z.string().uuid().optional(),
+  branchId: uuidSchema.optional(),
   availableOnly: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
@@ -31,7 +32,7 @@ export const updateBookSchema = createBookSchema.partial();
 export type UpdateBookDto = z.infer<typeof updateBookSchema>;
 
 export const createBookCopySchema = z.object({
-  branchId: z.string().uuid('branchId phải là UUID hợp lệ'),
+  branchId: uuidSchema,
   barcode: z.string().trim().min(3).max(64),
   status: copyStatusEnum.default('available'),
   notes: z.string().trim().max(500).nullable().optional(),

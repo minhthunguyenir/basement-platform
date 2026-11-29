@@ -1,0 +1,328 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { RlsContextService } from '../auth/rls-context.service';
+import type { AuthUser } from '../auth/auth.types';
+import { OccupancyService } from '../occupancy/occupancy.service';
+import { generateGuestMemberCode } from './guest-member-code';
+import type { ActiveSessionsQuery, CheckInDto, GuestDto, ManualCloseDto, VoidDto } from './seat-sessions.schemas';
+
+type Tx = Prisma.TransactionClient;
+
+const customerSelect = {
+  id: true,
+  full_name: true,
+  phone: true,
+  member_code: true,
+  is_guest: true,
+} satisfies Prisma.usersSelect;
+
+const sessionSelect = {
+  id: true,
+  branch_id: true,
+  seating_type: true,
+  status: true,
+  started_at: true,
+  ended_at: true,
+  closed_at: true,
+  close_type: true,
+  close_reason: true,
+  void_reason: true,
+  users_seat_sessions_customer_id_organization_idTousers: { select: customerSelect },
+} satisfies Prisma.seat_sessionsSelect;
+
+type CustomerRow = Prisma.usersGetPayload<{ select: typeof customerSelect }>;
+type SessionRow = Prisma.seat_sessionsGetPayload<{ select: typeof sessionSelect }>;
+
+/** Phiên ngồi trả cho client. */
+export interface SeatSessionView {
+  id: string;
+  branchId: string;
+  seatingType: 'laptop' | 'no_laptop';
+  status: 'active' | 'closed' | 'void';
+  startedAt: Date;
+  endedAt: Date | null;
+  closedAt: Date | null;
+  closeType: 'normal' | 'manual' | null;
+  closeReason: string | null;
+  voidReason: string | null;
+  customer: {
+    id: string;
+    fullName: string | null;
+    phone: string | null;
+    memberCode: string;
+    isGuest: boolean;
+  };
+}
+
+function toView(row: SessionRow): SeatSessionView {
+  const customer = row.users_seat_sessions_customer_id_organization_idTousers;
+  return {
+    id: row.id,
+    branchId: row.branch_id,
+    seatingType: row.seating_type,
+    status: row.status,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    closedAt: row.closed_at,
+    closeType: row.close_type,
+    closeReason: row.close_reason,
+    voidReason: row.void_reason,
+    customer: {
+      id: customer.id,
+      fullName: customer.full_name,
+      phone: customer.phone,
+      memberCode: customer.member_code,
+      isGuest: customer.is_guest,
+    },
+  };
+}
+
+/**
+ * B. Check-in/check-out tại quầy. Nhân viên quét mã thành viên của khách (hoặc tạo khách vãng lai),
+ * mở phiên; khi khách về thì đóng phiên. Chỗ trống = sức chứa − số phiên đang mở.
+ *
+ * Phân quyền: nhân viên/quản lý/chủ có quyền ở chi nhánh (app.can_access_branch, đọc user_roles
+ * trong DB). RLS chặn thêm một lớp: không thấy chi nhánh/phiên của tổ chức khác, không ghi phiên
+ * ở chi nhánh không được giao.
+ *
+ * Giờ: mọi mốc thời gian lấy từ now() của DB trong giao dịch (giờ máy chủ), nên
+ * ended_at >= started_at luôn đúng dù đồng hồ của các instance API lệch nhau.
+ *
+ * Chưa tính tiền (phân hệ C): check-out chưa tạo seat_session_segments và hóa đơn,
+ * check-in chưa gắn gói tháng (membership_id để NULL).
+ */
+@Injectable()
+export class SeatSessionsService {
+  constructor(
+    private readonly rls: RlsContextService,
+    private readonly occupancy: OccupancyService,
+  ) {}
+
+  /** Mở phiên ngồi. Hết chỗ hoặc khách đang có phiên mở thì báo 409. */
+  async checkIn(user: AuthUser, branchId: string, dto: CheckInDto): Promise<SeatSessionView> {
+    const session = await this.rls.run(async (tx) => {
+      await this.assertBranchAccess(tx, branchId);
+      const customer = dto.memberCode
+        ? await this.findCustomerByMemberCode(tx, dto.memberCode)
+        : await this.findOrCreateGuest(tx, user, dto.guest!);
+      await this.assertNoOpenSession(tx, customer.id);
+
+      // Khóa theo chi nhánh đến hết giao dịch: hai quầy check-in cùng lúc vào chỗ cuối cùng
+      // thì một bên phải chờ bên kia commit rồi mới đếm, nên không vượt sức chứa.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${branchId}, 0))`;
+      const [occupancy] = await tx.$queryRaw<{ free_seats: number }[]>`
+        SELECT free_seats FROM app.branch_occupancy() WHERE branch_id = ${branchId}::uuid`;
+      if (!occupancy || occupancy.free_seats <= 0) {
+        throw new ConflictException('Chi nhánh đã hết chỗ.');
+      }
+
+      const now = await this.dbNow(tx);
+      try {
+        return await tx.seat_sessions.create({
+          data: {
+            organization_id: user.organizationId,
+            branch_id: branchId,
+            customer_id: customer.id,
+            seating_type: dto.seatingType,
+            started_at: now,
+            opened_by: user.id,
+          },
+          select: sessionSelect,
+        });
+      } catch (error) {
+        // uq_seat_sessions_one_active: quầy khác vừa mở phiên cho cùng khách.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new ConflictException('Khách đang có phiên mở.');
+        }
+        throw error;
+      }
+    });
+    await this.occupancy.publishChange(user.organizationId);
+    return toView(session);
+  }
+
+  /** Các phiên đang mở ở chi nhánh, cũ nhất trước. Lọc theo mã thành viên khi quét QR lúc khách về. */
+  async listActive(branchId: string, query: ActiveSessionsQuery): Promise<SeatSessionView[]> {
+    const rows = await this.rls.run(async (tx) => {
+      await this.assertBranchAccess(tx, branchId);
+      return tx.seat_sessions.findMany({
+        where: {
+          branch_id: branchId,
+          status: 'active',
+          ...(query.memberCode
+            ? { users_seat_sessions_customer_id_organization_idTousers: { member_code: query.memberCode } }
+            : {}),
+        },
+        orderBy: { started_at: 'asc' },
+        select: sessionSelect,
+      });
+    });
+    return rows.map(toView);
+  }
+
+  /** Check-out bình thường: khách về lúc này. */
+  checkOut(user: AuthUser, sessionId: string): Promise<SeatSessionView> {
+    return this.closeActive(user, sessionId, (now) => ({
+      status: 'closed',
+      ended_at: now,
+      closed_at: now,
+      close_type: 'normal',
+      closed_by: user.id,
+    }));
+  }
+
+  /** Đóng phiên khách quên check-out. Giờ rời do nhân viên ước tính, không sớm hơn giờ vào. */
+  manualClose(user: AuthUser, sessionId: string, dto: ManualCloseDto): Promise<SeatSessionView> {
+    return this.closeActive(user, sessionId, (now, session) => {
+      const endedAt = dto.endedAt ? new Date(dto.endedAt) : now;
+      if (endedAt > now) {
+        throw new BadRequestException('Giờ rời không được ở tương lai.');
+      }
+      if (endedAt < session.started_at) {
+        throw new BadRequestException('Giờ rời không được sớm hơn giờ vào.');
+      }
+      return {
+        status: 'closed',
+        ended_at: endedAt,
+        closed_at: now,
+        close_type: 'manual',
+        close_reason: dto.reason,
+        closed_by: user.id,
+      };
+    });
+  }
+
+  /** Hủy phiên mở nhầm (nhầm khách, nhầm hình thức ngồi). Phiên hủy không tính tiền. */
+  voidSession(user: AuthUser, sessionId: string, dto: VoidDto): Promise<SeatSessionView> {
+    return this.closeActive(user, sessionId, (now) => ({
+      status: 'void',
+      ended_at: now,
+      voided_at: now,
+      voided_by: user.id,
+      void_reason: dto.reason,
+    }));
+  }
+
+  /** Chuyển một phiên đang mở sang trạng thái kết thúc, rồi phát số chỗ mới. */
+  private async closeActive(
+    user: AuthUser,
+    sessionId: string,
+    changes: (now: Date, session: { started_at: Date }) => Prisma.seat_sessionsUncheckedUpdateManyInput,
+  ): Promise<SeatSessionView> {
+    const session = await this.rls.run(async (tx) => {
+      const current = await tx.seat_sessions.findFirst({
+        where: { id: sessionId },
+        select: { branch_id: true, status: true, started_at: true },
+      });
+      // RLS: phiên của chi nhánh không được giao hoặc của tổ chức khác thì không thấy.
+      if (!current) {
+        throw new NotFoundException('Không tìm thấy phiên ngồi.');
+      }
+      // Khách vẫn thấy phiên của chính mình (policy seat_sessions_select_own) nhưng không được đóng.
+      await this.assertCanAccess(tx, current.branch_id);
+      if (current.status !== 'active') {
+        throw new ConflictException('Phiên đã đóng hoặc đã hủy.');
+      }
+      const now = await this.dbNow(tx);
+      // Điều kiện status = 'active' trong UPDATE: hai quầy đóng cùng lúc thì chỉ một bên thành công.
+      const { count } = await tx.seat_sessions.updateMany({
+        where: { id: sessionId, status: 'active' },
+        data: changes(now, current),
+      });
+      if (count === 0) {
+        throw new ConflictException('Phiên đã đóng hoặc đã hủy.');
+      }
+      return tx.seat_sessions.findFirstOrThrow({ where: { id: sessionId }, select: sessionSelect });
+    });
+    await this.occupancy.publishChange(user.organizationId);
+    return toView(session);
+  }
+
+  /** Chi nhánh tồn tại trong tổ chức (404) và người dùng có quyền ở đó (403). */
+  private async assertBranchAccess(tx: Tx, branchId: string): Promise<void> {
+    const branch = await tx.branches.findFirst({ where: { id: branchId, deleted_at: null }, select: { id: true } });
+    if (!branch) {
+      throw new NotFoundException('Không tìm thấy chi nhánh.');
+    }
+    await this.assertCanAccess(tx, branchId);
+  }
+
+  private async assertCanAccess(tx: Tx, branchId: string): Promise<void> {
+    const [{ allowed }] = await tx.$queryRaw<{ allowed: boolean }[]>`
+      SELECT app.can_access_branch(${branchId}::uuid) AS allowed`;
+    if (!allowed) {
+      throw new ForbiddenException('Bạn không có quyền thao tác tại chi nhánh này.');
+    }
+  }
+
+  private async findCustomerByMemberCode(tx: Tx, memberCode: string): Promise<CustomerRow> {
+    const customer = await tx.users.findFirst({
+      where: { member_code: memberCode, deleted_at: null },
+      select: customerSelect,
+    });
+    if (!customer) {
+      throw new NotFoundException('Không tìm thấy khách có mã thành viên này.');
+    }
+    return customer;
+  }
+
+  /**
+   * Khách vãng lai: có số điện thoại thì dùng lại khách vãng lai cũ cùng số; số đó thuộc tài khoản
+   * khách hàng thì báo nhân viên quét mã thành viên. Không có thì tạo mới với mã `VL-…`.
+   */
+  private async findOrCreateGuest(tx: Tx, user: AuthUser, guest: GuestDto): Promise<CustomerRow> {
+    if (guest.phone) {
+      const existing = await tx.users.findFirst({
+        where: { phone: guest.phone, deleted_at: null },
+        select: customerSelect,
+      });
+      if (existing) {
+        if (!existing.is_guest) {
+          throw new ConflictException(
+            'Số điện thoại này thuộc tài khoản khách hàng. Hãy quét mã thành viên của khách.',
+          );
+        }
+        if (guest.fullName && guest.fullName !== existing.full_name) {
+          return tx.users.update({
+            where: { id: existing.id },
+            data: { full_name: guest.fullName },
+            select: customerSelect,
+          });
+        }
+        return existing;
+      }
+    }
+    return tx.users.create({
+      data: {
+        organization_id: user.organizationId,
+        full_name: guest.fullName ?? null,
+        phone: guest.phone ?? null,
+        member_code: generateGuestMemberCode(),
+        is_guest: true,
+      },
+      select: customerSelect,
+    });
+  }
+
+  /** Mỗi khách chỉ một phiên mở trong toàn tổ chức; báo rõ chi nhánh đang có phiên. */
+  private async assertNoOpenSession(tx: Tx, customerId: string): Promise<void> {
+    const [open] = await tx.$queryRaw<{ branch_id: string }[]>`
+      SELECT branch_id FROM app.customer_active_session(${customerId}::uuid)`;
+    if (open) {
+      const branch = await tx.branches.findFirst({ where: { id: open.branch_id }, select: { name: true } });
+      throw new ConflictException(`Khách đang có phiên mở tại ${branch?.name ?? 'một chi nhánh khác'}.`);
+    }
+  }
+
+  /** now() của DB: thời điểm bắt đầu giao dịch, giống nhau cho mọi mốc trong một thao tác. */
+  private async dbNow(tx: Tx): Promise<Date> {
+    const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
+    return now;
+  }
+}

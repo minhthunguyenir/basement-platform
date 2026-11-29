@@ -66,6 +66,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       # Migration và bộ kiểm thử chạy bằng superuser; 04_rls_tests.sql tự SET ROLE basement_app.
@@ -97,3 +106,18 @@ jobs:
           psql -h localhost -U postgres -d basement_db -v ON_ERROR_STOP=1 -f docs/db/04_rls_tests.sql | tee rls-results.txt
           if grep -q 'LỖI' rls-results.txt; then echo "::error::Có ca kiểm thử RLS bị LỖI"; exit 1; fi
           grep -Eq '^ *([0-9]+)/\1 ca đạt' rls-results.txt || { echo "::error::Không thấy dòng tổng kết N/N ca đạt"; exit 1; }
+
+      - name: Generate Prisma Client
+        run: pnpm --filter @basement/api prisma generate
+
+      # Test tích hợp chạy app bằng basement_app (bị RLS lọc), giống staging.
+      # Mật khẩu và khóa JWT dưới đây chỉ dùng trong CI.
+      - name: Set basement_app password (CI only)
+        run: psql -h localhost -U postgres -d basement_db -v ON_ERROR_STOP=1 -c "ALTER ROLE basement_app PASSWORD 'basement_app_ci'"
+
+      - name: Run API Integration Tests (test/*.e2e-spec.ts)
+        run: pnpm --filter @basement/api test:e2e
+        env:
+          DATABASE_URL: "postgresql://basement_app:basement_app_ci@localhost:5432/basement_db?schema=public"
+          AUTH_JWT_SECRET: "ci-only-jwt-secret-not-used-anywhere-else-0123456789"
+          REDIS_URL: "redis://localhost:6379"

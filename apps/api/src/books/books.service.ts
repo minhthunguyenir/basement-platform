@@ -356,7 +356,6 @@ export class BooksService {
           where: { id: copyId },
           data: {
             ...(dto.status !== undefined ? { status: dto.status } : {}),
-            ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
           },
           include: {
             branches: { select: { id: true, code: true, name: true } },

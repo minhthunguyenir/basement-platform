@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,13 @@ export function CurrentUserPanel() {
         )}
       </div>
 
-      <div>
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/books"
+          className="inline-flex h-11 items-center justify-center rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink/85"
+        >
+          Mở Thư viện Sách (/books) →
+        </Link>
         <Button variant="outline" onClick={logout}>
           Đăng xuất
         </Button>

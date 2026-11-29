@@ -13,6 +13,14 @@ function toDateInput(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function getDefaultDates(): { defaultDueDate: string; minDueDate: string } {
+  const now = Date.now();
+  return {
+    defaultDueDate: toDateInput(new Date(now + 7 * 86_400_000)),
+    minDueDate: toDateInput(new Date(now + 86_400_000)),
+  };
+}
+
 function useDebounced(value: string, ms = 300): string {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -28,7 +36,8 @@ export function LoanCreateModal({ onClose }: { onClose: () => void }) {
   const [member, setMember] = useState<MemberOption | null>(null);
   const [copyInput, setCopyInput] = useState("");
   const [copy, setCopy] = useState<AvailableCopyOption | null>(null);
-  const [dueDate, setDueDate] = useState(toDateInput(new Date(Date.now() + 7 * 86_400_000)));
+  const [dueDate, setDueDate] = useState(() => getDefaultDates().defaultDueDate);
+  const [minDueDate] = useState(() => getDefaultDates().minDueDate);
   const [deposit, setDeposit] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -144,7 +153,7 @@ export function LoanCreateModal({ onClose }: { onClose: () => void }) {
 
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Hạn trả *
-          <input type="date" className={FIELD} value={dueDate} min={toDateInput(new Date(Date.now() + 86_400_000))} onChange={(e) => setDueDate(e.target.value)} />
+          <input type="date" className={FIELD} value={dueDate} min={minDueDate} onChange={(e) => setDueDate(e.target.value)} />
           <span className="text-xs font-normal text-neutral-600">Mặc định 7 ngày; tối đa 28 ngày; mỗi độc giả mượn tối đa 3 cuốn chưa trả.</span>
         </label>
 

@@ -1,15 +1,12 @@
 import 'dotenv/config';
-import { StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-
-  app.enableCors();
-  // Kiểm tra dữ liệu vào bằng Zod: chỉ áp dụng cho tham số khai báo `{ schema }`, ví dụ @Body({ schema }).
-  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  configureApp(app);
 
   // Cấu hình Swagger Documentation
   const swaggerConfig = new DocumentBuilder()
@@ -18,6 +15,8 @@ async function bootstrap() {
     .setVersion('1.0')
     .addTag('health', 'Endpoints kiểm tra sức khỏe hệ thống, kết nối cơ sở dữ liệu và Row-Level Security')
     .addTag('auth', 'Đăng nhập và thông tin người dùng hiện tại')
+    .addTag('occupancy', 'Số chỗ trống công khai; cập nhật tức thì qua Socket.IO namespace /occupancy')
+    .addTag('seat-sessions', 'Check-in/check-out tại quầy (nhân viên)')
     .addBearerAuth()
     .build();
 

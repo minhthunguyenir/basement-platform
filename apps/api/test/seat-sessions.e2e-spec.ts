@@ -3,8 +3,8 @@
  * nên RLS có hiệu lực. Dữ liệu test nằm trong hai tổ chức riêng (T và U), tạo bằng DIRECT_URL
  * (superuser) và xóa khi xong; không đụng dữ liệu seed.
  *
- * Kiểm tra: check-in/out, hết chỗ, khách vãng lai, phân quyền theo chi nhánh, cô lập tổ chức,
- * đẩy số chỗ qua WebSocket, và hai quầy tranh chỗ cuối cùng.
+ * Kiểm tra: check-in/out, hết chỗ, khách vãng lai, phân quyền theo vai trò và chi nhánh (guard API + RLS),
+ * cô lập tổ chức, đẩy số chỗ qua WebSocket, và hai quầy tranh chỗ cuối cùng.
  *
  * Chạy: pnpm --filter @basement/api test:e2e   (cần DATABASE_URL, DIRECT_URL, AUTH_JWT_SECRET)
  */
@@ -31,6 +31,9 @@ const STAFF_T1 = '00000000-0000-4000-c000-0000000000e1';
 const STAFF_T2 = '00000000-0000-4000-c000-0000000000e2';
 const STAFF_U = '00000000-0000-4000-c000-0000000000e3';
 const CUST_A = '00000000-0000-4000-c000-0000000000e4';
+const OWNER_T = '00000000-0000-4000-c000-0000000000e8'; // chủ chuỗi T (toàn chuỗi)
+const MANAGER_T1 = '00000000-0000-4000-c000-0000000000e9'; // quản lý chi nhánh T1
+const OWNER_U = '00000000-0000-4000-c000-0000000000ea'; // chủ chuỗi tổ chức khác
 const ACCOUNT_PHONE = '0911000005'; // số điện thoại của khách có tài khoản CUST_B
 
 const TEST_ORGS = [ORG_T, ORG_U];
@@ -73,7 +76,10 @@ async function insertTestData(db: Client) {
        ($4, $8, 'Khách A', NULL, 'e2e.a@test.local', '!e2e', 'E2E-A'),
        ($5, $8, 'Khách B', $10, NULL, '!e2e', 'E2E-B'),
        ($6, $8, 'Khách C', NULL, 'e2e.c@test.local', '!e2e', 'E2E-C'),
-       ($7, $8, 'Khách D', NULL, 'e2e.d@test.local', '!e2e', 'E2E-D')`,
+       ($7, $8, 'Khách D', NULL, 'e2e.d@test.local', '!e2e', 'E2E-D'),
+       ($11, $8, 'Chủ T', NULL, 'e2e.owner.t@test.local', '!e2e', 'E2E-OT'),
+       ($12, $8, 'QL T1', NULL, 'e2e.mgr.t1@test.local', '!e2e', 'E2E-M1'),
+       ($13, $9, 'Chủ U', NULL, 'e2e.owner.u@test.local', '!e2e', 'E2E-OU')`,
     [
       STAFF_T1,
       STAFF_T2,
@@ -85,12 +91,16 @@ async function insertTestData(db: Client) {
       ORG_T,
       ORG_U,
       ACCOUNT_PHONE,
+      OWNER_T,
+      MANAGER_T1,
+      OWNER_U,
     ],
   );
   await db.query(
     `INSERT INTO user_roles (organization_id, user_id, branch_id, role) VALUES
-       ($1, $3, $6, 'staff'), ($1, $4, $7, 'staff'), ($2, $5, $8, 'staff'), ($1, $9, NULL, 'customer')`,
-    [ORG_T, ORG_U, STAFF_T1, STAFF_T2, STAFF_U, BRANCH_T1, BRANCH_T2, BRANCH_U1, CUST_A],
+       ($1, $3, $6, 'staff'), ($1, $4, $7, 'staff'), ($2, $5, $8, 'staff'), ($1, $9, NULL, 'customer'),
+       ($1, $10, NULL, 'owner'), ($1, $11, $6, 'branch_manager'), ($2, $12, NULL, 'owner')`,
+    [ORG_T, ORG_U, STAFF_T1, STAFF_T2, STAFF_U, BRANCH_T1, BRANCH_T2, BRANCH_U1, CUST_A, OWNER_T, MANAGER_T1, OWNER_U],
   );
 }
 
@@ -145,6 +155,9 @@ describe('Phân hệ B: check-in/check-out và số chỗ trống (e2e)', () => 
       [STAFF_T2, ORG_T],
       [STAFF_U, ORG_U],
       [CUST_A, ORG_T],
+      [OWNER_T, ORG_T],
+      [MANAGER_T1, ORG_T],
+      [OWNER_U, ORG_U],
     ]) {
       const issued = await tokens.issue(userId, { method: 'password', claims: { [ORGANIZATION_CLAIM]: org } });
       token[userId] = issued.accessToken;
@@ -275,16 +288,93 @@ describe('Phân hệ B: check-in/check-out và số chỗ trống (e2e)', () => 
     });
 
     it('nhân viên tổ chức khác: không thấy chi nhánh, phiên hay khách của tổ chức này', async () => {
-      await checkIn(STAFF_U, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(404);
-      await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(STAFF_U)).expect(404);
+      // Chi nhánh không nằm trong vai trò của họ: guard API chặn 403 (uuid bất kỳ cũng 403, không lộ chi nhánh có tồn tại).
+      await checkIn(STAFF_U, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(403);
+      await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(STAFF_U)).expect(403);
       await api().post(`/seat-sessions/${sessionId}/check-out`).set(as(STAFF_U)).expect(404);
       // Mã thành viên của tổ chức T không tồn tại trong tổ chức U.
       await checkIn(STAFF_U, BRANCH_U1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(404);
     });
 
-    it('khách hàng: không check-in, không tự đóng phiên của mình', async () => {
-      await checkIn(CUST_A, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(403);
-      await api().post(`/seat-sessions/${sessionId}/check-out`).set(as(CUST_A)).expect(403);
+    it('khách hàng: bị chặn 403 ở cả 5 route, kể cả phiên của chính mình', async () => {
+      const needStaff = 'Thao tác này cần vai trò chủ chuỗi, quản lý chi nhánh hoặc nhân viên.';
+      const responses = [
+        await checkIn(CUST_A, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }),
+        await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(CUST_A)),
+        await api().post(`/seat-sessions/${sessionId}/check-out`).set(as(CUST_A)),
+        await api().post(`/seat-sessions/${sessionId}/manual-close`).set(as(CUST_A)).send({ reason: 'x' }),
+        await api().post(`/seat-sessions/${sessionId}/void`).set(as(CUST_A)).send({ reason: 'x' }),
+      ];
+      for (const res of responses) {
+        expect([res.status, res.body.message]).toEqual([403, needStaff]);
+      }
+    });
+
+    it('nhân viên ngồi làm khách ở chi nhánh khác: thấy phiên của mình (RLS) nhưng không tự đóng được', async () => {
+      // STAFF_T2 làm việc ở T2, đến T1 ngồi học. Guard cho qua (có vai trò nhân viên), service kiểm tra
+      // chi nhánh của phiên (T1) và chặn.
+      const own = (await checkIn(STAFF_T1, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-S2' }).expect(201)).body;
+      const res = await api().post(`/seat-sessions/${own.id}/check-out`).set(as(STAFF_T2)).expect(403);
+      expect(res.body.message).toBe('Bạn không có vai trò chủ chuỗi, quản lý chi nhánh hoặc nhân viên tại chi nhánh này.');
+      const { rows } = await db.query('SELECT status FROM seat_sessions WHERE id = $1', [own.id]);
+      expect(rows[0].status).toBe('active');
+    });
+
+    it('nhân viên chi nhánh khác: thông báo 403 nói rõ là sai chi nhánh', async () => {
+      const res = await checkIn(STAFF_T2, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(403);
+      expect(res.body.message).toBe('Bạn không có vai trò chủ chuỗi, quản lý chi nhánh hoặc nhân viên tại chi nhánh này.');
+    });
+
+    it('chủ chuỗi: thao tác được ở mọi chi nhánh của tổ chức mình', async () => {
+      await checkIn(OWNER_T, BRANCH_T2, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(201);
+      const active = await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(OWNER_T)).expect(200);
+      expect(active.body.map((s: { id: string }) => s.id)).toEqual([sessionId]);
+      await api().post(`/seat-sessions/${sessionId}/void`).set(as(OWNER_T)).send({ reason: 'Mở nhầm khách' }).expect(200);
+    });
+
+    it('quản lý chi nhánh: được ở chi nhánh mình, bị chặn ở chi nhánh khác', async () => {
+      await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(MANAGER_T1)).expect(200);
+      await checkIn(MANAGER_T1, BRANCH_T2, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(403);
+      await api()
+        .post(`/seat-sessions/${sessionId}/manual-close`)
+        .set(as(MANAGER_T1))
+        .send({ reason: 'Khách quên check-out' })
+        .expect(200);
+    });
+
+    it('nhân viên được hủy phiên mở nhầm ở chi nhánh mình; voided_by ghi người hủy', async () => {
+      await api().post(`/seat-sessions/${sessionId}/void`).set(as(STAFF_T1)).send({ reason: 'Nhầm khách' }).expect(200);
+      const { rows } = await db.query('SELECT voided_by, void_reason FROM seat_sessions WHERE id = $1', [sessionId]);
+      expect(rows[0]).toEqual({ voided_by: STAFF_T1, void_reason: 'Nhầm khách' });
+    });
+
+    it('chủ chuỗi tổ chức khác: guard API cho qua (toàn chuỗi), nhưng RLS vẫn cô lập tổ chức (404)', async () => {
+      await checkIn(OWNER_U, BRANCH_T1, { seatingType: 'laptop', memberCode: 'E2E-C' }).expect(404);
+      await api().get(`/branches/${BRANCH_T1}/seat-sessions/active`).set(as(OWNER_U)).expect(404);
+      await api().post(`/seat-sessions/${sessionId}/check-out`).set(as(OWNER_U)).expect(404);
+      await api().post(`/seat-sessions/${sessionId}/void`).set(as(OWNER_U)).send({ reason: 'x' }).expect(404);
+    });
+  });
+
+  describe('guard phân quyền toàn cục không khóa nhầm route khác', () => {
+    it('số chỗ trống công khai cho mọi người: chưa đăng nhập, khách hàng, nhân viên, token hỏng', async () => {
+      await api().get('/occupancy').expect(200);
+      await api().get('/occupancy').set(as(CUST_A)).expect(200);
+      await api().get('/occupancy').set(as(STAFF_T1)).expect(200);
+      await api().get('/occupancy').set({ Authorization: 'Bearer token-hong' }).expect(200);
+    });
+
+    it('/auth/me trả vai trò đã nạp lúc xác thực', async () => {
+      const res = await api().get('/auth/me').set(as(MANAGER_T1)).expect(200);
+      expect(res.body.roles).toEqual([
+        { role: 'branch_manager', branch: { id: BRANCH_T1, code: 'E2E1', name: 'E2E Một' } },
+      ]);
+    });
+
+    it('route sách và phiếu mượn (dịch vụ tự kiểm tra vai trò) vẫn vào được', async () => {
+      await api().get('/books').set(as(STAFF_T1)).expect(200);
+      await api().get('/book-loans').set(as(STAFF_T1)).expect(200);
+      await api().get('/book-loans').set(as(CUST_A)).expect(200);
     });
   });
 

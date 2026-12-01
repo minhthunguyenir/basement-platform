@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { AuthenticationError, CurrentUser, Public, TokenService } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -65,6 +66,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @Can.Anyone()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Thông tin người dùng đang đăng nhập và các vai trò của họ' })
   @ApiResponse({ status: 401, description: 'Thiếu, sai hoặc hết hạn token' })

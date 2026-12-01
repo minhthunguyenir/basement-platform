@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/com
 import { CurrentUser } from '@nestjs/authentication';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
+import { RequireRole } from '../authorization/require-role.decorator';
+import { STAFF_ROLES } from '../authorization/roles';
 import {
   activeSessionsQuerySchema,
   checkInSchema,
@@ -24,12 +26,12 @@ const reasonBody = {
 @ApiTags('seat-sessions')
 @ApiBearerAuth()
 @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
-@ApiResponse({ status: 403, description: 'Không có vai trò nhân viên/quản lý/chủ ở chi nhánh này' })
 @Controller()
 export class SeatSessionsController {
   constructor(private readonly sessions: SeatSessionsService) {}
 
   @Post('branches/:branchId/seat-sessions')
+  @RequireRole(STAFF_ROLES, { branchParam: 'branchId' })
   @ApiOperation({
     summary: 'Check-in: mở phiên ngồi tại quầy',
     description:
@@ -62,6 +64,7 @@ export class SeatSessionsController {
   }
 
   @Get('branches/:branchId/seat-sessions/active')
+  @RequireRole(STAFF_ROLES, { branchParam: 'branchId' })
   @ApiOperation({ summary: 'Các phiên đang mở ở chi nhánh (lọc theo memberCode khi quét QR lúc khách về)' })
   listActive(
     @Param('branchId', { schema: idSchema }) branchId: string,
@@ -71,6 +74,7 @@ export class SeatSessionsController {
   }
 
   @Post('seat-sessions/:id/check-out')
+  @RequireRole(STAFF_ROLES, { recordBranch: 'phiên ngồi' })
   @HttpCode(200)
   @ApiOperation({ summary: 'Check-out: khách về, đóng phiên bình thường' })
   @ApiResponse({ status: 409, description: 'Phiên đã đóng hoặc đã hủy' })
@@ -79,6 +83,7 @@ export class SeatSessionsController {
   }
 
   @Post('seat-sessions/:id/manual-close')
+  @RequireRole(STAFF_ROLES, { recordBranch: 'phiên ngồi' })
   @HttpCode(200)
   @ApiOperation({
     summary: 'Đóng phiên khách quên check-out (bắt buộc lý do)',
@@ -100,7 +105,10 @@ export class SeatSessionsController {
   }
 
   @Post('seat-sessions/:id/void')
+  @RequireRole(STAFF_ROLES, { recordBranch: 'phiên ngồi' })
   @HttpCode(200)
+  // Nhân viên được hủy để sửa sai sót tại quầy ngay. Mỗi lần hủy ghi lý do và voided_by,
+  // để báo cáo (phân hệ G) đối soát các phiên bị hủy theo nhân viên.
   @ApiOperation({ summary: 'Hủy phiên mở nhầm (bắt buộc lý do, không tính tiền)' })
   @ApiBody({ schema: { ...reasonBody, properties: { reason: { type: 'string', example: 'Mở nhầm khách' } } } })
   @ApiResponse({ status: 409, description: 'Phiên đã đóng hoặc đã hủy' })

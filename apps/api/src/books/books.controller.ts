@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -40,6 +41,8 @@ function parseZod<S extends z.ZodTypeAny>(schema: S, input: unknown): z.output<S
   return result.data;
 }
 
+// Đăng nhập là đủ qua guard phân quyền; BooksService tự kiểm tra vai trò. Có thể chuyển sang @RequireRole sau.
+@Can.Anyone()
 @ApiTags('books')
 @ApiBearerAuth()
 @Controller('books')

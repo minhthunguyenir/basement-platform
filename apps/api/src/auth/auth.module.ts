@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { BranchRolePolicy } from '../authorization/branch-role.policy';
 import { AuthController } from './auth.controller';
 import { AuthUsersService } from './auth-users.service';
 import { CredentialsService } from './credentials.service';
@@ -40,6 +42,10 @@ function accessTokenSecret(): string {
         refreshToken: false,
       }),
     }),
+    // Phân quyền: phải import SAU AuthenticationModule (guard phân quyền đọc người dùng do guard đăng nhập gắn).
+    // Guard toàn cục, từ chối mặc định: route nào cũng phải khai báo @RequireRole(...), @Can(...),
+    // @Can.Anyone() (đăng nhập là đủ) hoặc @Public().
+    AuthorizationModule.forRoot({ policies: [BranchRolePolicy] }),
     ThrottlerModule.forRoot(loginThrottlerOptions),
   ],
   controllers: [AuthController],

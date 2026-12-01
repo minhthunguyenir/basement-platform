@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types';
@@ -25,6 +26,8 @@ function parseZod<S extends z.ZodTypeAny>(schema: S, input: unknown): z.output<S
   return result.data;
 }
 
+// Đăng nhập là đủ qua guard phân quyền; BookLoansService tự kiểm tra vai trò. Có thể chuyển sang @RequireRole sau.
+@Can.Anyone()
 @ApiTags('book-loans')
 @ApiBearerAuth()
 @Controller('book-loans')

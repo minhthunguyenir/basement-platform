@@ -2,7 +2,7 @@
 
 import { LoanTypeBadge } from "./LoanTypeBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,8 +22,11 @@ const FIELD = "h-10 border border-hairline bg-white px-3 text-sm text-ink focus-
 
 export function LoansView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const token = useAuthToken();
+
+  const preselectedBookId = searchParams.get("bookId")?.trim() || null;
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -102,6 +105,15 @@ export function LoansView() {
     { key: "completed", label: "Đã hoàn tất", value: String(stats.data?.completed ?? "—") },
     { key: "fee", label: "Tổng phí phạt đã thu", value: stats.data ? formatMoney(stats.data.totalLateFee) : "—" },
   ];
+
+  const showCreateModal = creating || Boolean(preselectedBookId);
+
+  function handleCloseCreateModal() {
+    setCreating(false);
+    if (preselectedBookId) {
+      router.replace("/loans");
+    }
+  }
 
   return (
     <section className="flex flex-col gap-5">
@@ -309,7 +321,12 @@ export function LoansView() {
         </div>
       )}
 
-      {creating && isStaff && <LoanCreateModal onClose={() => setCreating(false)} />}
+      {showCreateModal && isStaff && (
+        <LoanCreateModal
+          initialBookId={preselectedBookId ?? undefined}
+          onClose={handleCloseCreateModal}
+        />
+      )}
       {detail && <LoanDetailModal loanId={detail.id} initial={detail} onClose={() => setDetail(null)} />}
       {returning && isStaff && <LoanReturnModal loan={returning} onClose={() => setReturning(null)} />}
     </section>

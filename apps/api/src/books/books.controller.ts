@@ -22,6 +22,7 @@ import type { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types';
 import { BooksService } from './books.service';
 import {
+  aiSearchQuerySchema,
   createBookCopySchema,
   createBookSchema,
   listBooksQuerySchema,
@@ -58,6 +59,18 @@ export class BooksController {
   findAll(@CurrentUser() user: AuthUser, @Query() rawQuery: Record<string, unknown>) {
     const query = parseZod(listBooksQuerySchema, rawQuery);
     return this.booksService.findAll(user, query);
+  }
+
+  @Get('ai-search')
+  @ApiOperation({ summary: 'Tìm kiếm sách bằng AI (Hybrid Search: lexical + vector, hợp nhất bằng RRF)' })
+  @ApiQuery({ name: 'q', required: true })
+  @ApiQuery({ name: 'branchId', required: false })
+  @ApiQuery({ name: 'language', required: false, example: 'vi' })
+  @ApiQuery({ name: 'mode', required: false, enum: ['hybrid', 'lexical', 'vector'] })
+  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  aiSearch(@CurrentUser() user: AuthUser, @Query() rawQuery: Record<string, unknown>) {
+    const query = parseZod(aiSearchQuerySchema, rawQuery);
+    return this.booksService.aiSearch(user, query);
   }
 
   @Get(':id')

@@ -14,7 +14,7 @@ import {
 } from './book-loans.schemas';
 import { DAY_MS, calculateLateFee, defaultInPlaceDueAt, overdueDays } from './book-loans.utils';
 
-const loanInclude = {
+const customerLoanInclude = {
   seat_sessions: { select: { id: true, status: true, seating_type: true, started_at: true, ended_at: true } },
   branches: { select: { id: true, code: true, name: true, late_fee_per_day: true, default_deposit_amount: true } },
   book_copies: {
@@ -28,6 +28,11 @@ const loanInclude = {
   users_book_loans_customer_id_organization_idTousers: {
     select: { id: true, full_name: true, email: true, member_code: true },
   },
+} satisfies Prisma.book_loansInclude;
+
+/** Staff mới được join `issued_by`/`received_by` vì RLS bảng `users` chỉ cho customer đọc dòng của chính mình. */
+const loanInclude = {
+  ...customerLoanInclude,
   users_book_loans_issued_by_organization_idTousers: {
     select: { id: true, full_name: true, email: true },
   },
@@ -36,7 +41,9 @@ const loanInclude = {
   },
 } satisfies Prisma.book_loansInclude;
 
-type LoanRow = Prisma.book_loansGetPayload<{ include: typeof loanInclude }>;
+type StaffLoanRow = Prisma.book_loansGetPayload<{ include: typeof loanInclude }>;
+type CustomerLoanRow = Prisma.book_loansGetPayload<{ include: typeof customerLoanInclude }>;
+type LoanRow = StaffLoanRow | CustomerLoanRow;
 
 interface StaffScope {
   isStaff: boolean;
@@ -89,10 +96,16 @@ export class BookLoansService {
       book_copies,
       seat_sessions: seatSession,
       users_book_loans_customer_id_organization_idTousers: customer,
-      users_book_loans_issued_by_organization_idTousers: issuer,
-      users_book_loans_received_by_organization_idTousers: receiver,
       ...rest
     } = loan;
+    const issuer =
+      'users_book_loans_issued_by_organization_idTousers' in loan
+        ? loan.users_book_loans_issued_by_organization_idTousers
+        : null;
+    const receiver =
+      'users_book_loans_received_by_organization_idTousers' in loan
+        ? loan.users_book_loans_received_by_organization_idTousers
+        : null;
     const deposit = Number(rest.deposit_amount);
     const fee = Number(rest.late_fee_amount);
     const closed = rest.status === 'returned' || rest.status === 'lost';
@@ -184,10 +197,11 @@ export class BookLoansService {
 
   async findOne(user: AuthUser, id: string) {
     const scope = await this.getScope(user);
+    const include = scope.isStaff ? loanInclude : customerLoanInclude;
     return this.prisma.withContext(this.ctx(user), async (tx) => {
       const loan = await tx.book_loans.findFirst({
         where: { id, ...this.scopeWhere(user, scope) },
-        include: loanInclude,
+        include,
       });
       if (!loan) throw new NotFoundException('Không tìm thấy phiếu mượn.');
       return this.serialize(loan);
@@ -196,6 +210,7 @@ export class BookLoansService {
 
   async findAll(user: AuthUser, query: ListBookLoansQueryDto) {
     const scope = await this.getScope(user);
+    const include = scope.isStaff ? loanInclude : customerLoanInclude;
     const { branchId, status, search, page, limit } = query;
     const now = new Date();
 
@@ -215,8 +230,12 @@ export class BookLoansService {
         ...(search
           ? {
               OR: [
-                { users_book_loans_customer_id_organization_idTousers: { full_name: { contains: search, mode: 'insensitive' } } },
-                { users_book_loans_customer_id_organization_idTousers: { email: { contains: search, mode: 'insensitive' } } },
+                ...(scope.isStaff
+                  ? [
+                      { users_book_loans_customer_id_organization_idTousers: { full_name: { contains: search, mode: 'insensitive' as const } } },
+                      { users_book_loans_customer_id_organization_idTousers: { email: { contains: search, mode: 'insensitive' as const } } },
+                    ]
+                  : []),
                 { book_copies: { barcode: { contains: search, mode: 'insensitive' } } },
                 { book_copies: { books: { title: { contains: search, mode: 'insensitive' } } } },
               ],
@@ -228,7 +247,7 @@ export class BookLoansService {
         tx.book_loans.count({ where }),
         tx.book_loans.findMany({
           where,
-          include: loanInclude,
+          include,
           orderBy: { loaned_at: 'desc' },
           skip: (page - 1) * limit,
           take: limit,
@@ -508,12 +527,13 @@ export class BookLoansService {
 
   async renew(user: AuthUser, id: string) {
     const scope = await this.getScope(user);
+    const include = scope.isStaff ? loanInclude : customerLoanInclude;
     const now = new Date();
 
     return this.prisma.withContext(this.ctx(user), async (tx) => {
       const loan = await tx.book_loans.findFirst({
         where: { id, organization_id: user.organizationId },
-        include: loanInclude,
+        include,
       });
       if (!loan) throw new NotFoundException('Không tìm thấy phiếu mượn.');
 
@@ -537,7 +557,7 @@ export class BookLoansService {
       const updated = await tx.book_loans.update({
         where: { id },
         data: { due_at: newDue, updated_at: now },
-        include: loanInclude,
+        include,
       });
       return this.serialize(updated, now);
     });

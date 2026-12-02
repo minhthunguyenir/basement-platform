@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
+import type { BookDetail } from "@/types/books";
 import type { ActiveSessionOption, AvailableCopyOption, LoanType, MemberOption } from "@/types/loans";
 import { SEATING_TYPE_LABELS, formatDateTime } from "./format";
 
@@ -31,10 +32,17 @@ function useDebounced(value: string, ms = 300): string {
   return debounced;
 }
 
-export function LoanCreateModal({ onClose }: { onClose: () => void }) {
+export function LoanCreateModal({
+  initialBookId,
+  onClose,
+}: {
+  initialBookId?: string;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const [memberInput, setMemberInput] = useState("");
   const [member, setMember] = useState<MemberOption | null>(null);
+  const [bookFilterId, setBookFilterId] = useState<string | null>(initialBookId ?? null);
   const [copyInput, setCopyInput] = useState("");
   const [copy, setCopy] = useState<AvailableCopyOption | null>(null);
   const [dueDate, setDueDate] = useState(() => getDefaultDates().defaultDueDate);
@@ -52,13 +60,48 @@ export function LoanCreateModal({ onClose }: { onClose: () => void }) {
     queryFn: () => apiFetch<MemberOption[]>(`/book-loans/members?search=${encodeURIComponent(memberQ)}`),
     enabled: !member && memberQ.length > 0,
   });
+
+  // Khi mở từ /loans?bookId=..., tải chi tiết đầu sách và lọc sẵn các bản sao khả dụng.
+  const preselectedBook = useQuery({
+    queryKey: ["book-detail", bookFilterId],
+    queryFn: () => apiFetch<BookDetail>(`/books/${bookFilterId}`),
+    enabled: !copy && Boolean(bookFilterId),
+  });
+
   const copies = useQuery({
     queryKey: ["available-copies", copyQ],
     queryFn: () => apiFetch<AvailableCopyOption[]>(`/book-loans/available-copies?q=${encodeURIComponent(copyQ)}&limit=20`),
-    enabled: !copy,
+    enabled: !copy && !bookFilterId,
     // Giữ kết quả cũ trong lúc tải kết quả mới để danh sách không nhấp nháy khi gõ.
     placeholderData: keepPreviousData,
   });
+
+  const preselectedCopies: AvailableCopyOption[] | undefined = preselectedBook.data
+    ? preselectedBook.data.book_copies
+        .filter((c) => c.status === "available")
+        .map((c) => ({
+          id: c.id,
+          barcode: c.barcode,
+          branches: c.branches,
+          books: {
+            title: preselectedBook.data.title,
+            authors: preselectedBook.data.authors ?? "",
+          },
+        }))
+        .filter((c) => {
+          const q = copyInput.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            c.barcode.toLowerCase().includes(q) ||
+            c.branches.code.toLowerCase().includes(q) ||
+            c.branches.name.toLowerCase().includes(q)
+          );
+        })
+    : undefined;
+
+  const displayedCopies = bookFilterId ? preselectedCopies : copies.data;
+  const isCopiesFetching = bookFilterId ? preselectedBook.isFetching : copies.isFetching;
+  const copiesError = bookFilterId ? preselectedBook.error : copies.error;
 
   // Đọc tại chỗ: cần phiên ngồi đang mở của độc giả tại đúng chi nhánh của bản sao.
   const sessions = useQuery({
@@ -176,22 +219,60 @@ export function LoanCreateModal({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <>
-              <input className={`${FIELD} font-mono`} value={copyInput} onChange={(e) => setCopyInput(e.target.value)} placeholder="Nhập mã vạch, tên sách hoặc tác giả..." />
-              {(copies.isFetching || copies.isError) && (
-                <p className={`px-1 text-xs font-normal ${copies.isError ? "text-signal" : "text-neutral-600"}`} role={copies.isError ? "alert" : "status"}>
-                  {copies.isError ? `Không tải được bản sao: ${copies.error.message}` : "Đang tìm bản sao..."}
+              {bookFilterId && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-hairline bg-concrete px-3 py-1.5 text-xs font-normal">
+                  <span>
+                    Đang lọc bản sao khả dụng của:{" "}
+                    <strong className="text-ink">{preselectedBook.data?.title ?? "đầu sách đã chọn"}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="text-signal underline"
+                    onClick={() => {
+                      setBookFilterId(null);
+                      setCopyInput("");
+                    }}
+                  >
+                    Tìm sách khác
+                  </button>
+                </div>
+              )}
+              <input
+                className={`${FIELD} font-mono`}
+                value={copyInput}
+                onChange={(e) => setCopyInput(e.target.value)}
+                placeholder={
+                  bookFilterId ? "Lọc theo mã vạch hoặc chi nhánh..." : "Nhập mã vạch, tên sách hoặc tác giả..."
+                }
+              />
+              {(isCopiesFetching || copiesError) && (
+                <p
+                  className={`px-1 text-xs font-normal ${copiesError ? "text-signal" : "text-neutral-600"}`}
+                  role={copiesError ? "alert" : "status"}
+                >
+                  {copiesError ? `Không tải được bản sao: ${copiesError.message}` : "Đang tìm bản sao..."}
                 </p>
               )}
-              {copies.data && (
+              {displayedCopies && (
                 <ul className="max-h-48 overflow-y-auto border border-hairline bg-white font-normal">
-                  {copies.data.length === 0 && !copies.isFetching && (
-                    <li className="px-3 py-2 text-neutral-600">Không tìm thấy bản sao khả dụng phù hợp</li>
+                  {displayedCopies.length === 0 && !isCopiesFetching && (
+                    <li className="px-3 py-2 text-neutral-600">
+                      {bookFilterId
+                        ? "Đầu sách này hiện không còn bản sao khả dụng."
+                        : "Không tìm thấy bản sao khả dụng phù hợp"}
+                    </li>
                   )}
-                  {copies.data.map((c) => (
+                  {displayedCopies.map((c) => (
                     <li key={c.id}>
-                      <button type="button" className="w-full px-3 py-2 text-left hover:bg-concrete" onClick={() => setCopy(c)}>
+                      <button
+                        type="button"
+                        className="w-full px-3 py-2 text-left hover:bg-concrete"
+                        onClick={() => setCopy(c)}
+                      >
                         <span className="font-mono text-xs">{c.barcode}</span> · {c.books.title}{" "}
-                        <span className="font-mono text-xs text-neutral-600">({c.branches.code})</span>
+                        <span className="font-mono text-xs text-neutral-600">
+                          ({c.branches.code} - {c.branches.name})
+                        </span>
                       </button>
                     </li>
                   ))}

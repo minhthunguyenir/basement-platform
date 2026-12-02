@@ -6,6 +6,11 @@ export interface AuthUser {
   email: string | null;
   phone: string | null;
   memberCode: string;
+  /**
+   * Vai trò còn hiệu lực, đọc cùng giao dịch với người dùng trong JwtAuth.validate() (mỗi request một lần),
+   * nên phân quyền ở API không cần truy vấn thêm. Không có trường này = chưa đọc, coi như không có vai trò.
+   */
+  roles?: AuthUserRole[];
 }
 
 /** Vai trò của người dùng: toàn chuỗi (`branch` = null) hoặc tại một chi nhánh. */

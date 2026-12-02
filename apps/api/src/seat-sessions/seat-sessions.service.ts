@@ -1,13 +1,10 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthorizationService } from '@nestjs/authorization';
 import { Prisma } from '@prisma/client';
 import { RlsContextService } from '../auth/rls-context.service';
 import type { AuthUser } from '../auth/auth.types';
+import { BranchRolePolicy } from '../authorization/branch-role.policy';
+import { STAFF_ROLES } from '../authorization/roles';
 import { OccupancyService } from '../occupancy/occupancy.service';
 import { generateGuestMemberCode } from './guest-member-code';
 import type { ActiveSessionsQuery, CheckInDto, GuestDto, ManualCloseDto, VoidDto } from './seat-sessions.schemas';
@@ -87,9 +84,12 @@ function toView(row: SessionRow): SeatSessionView {
  * B. Check-in/check-out tại quầy. Nhân viên quét mã thành viên của khách (hoặc tạo khách vãng lai),
  * mở phiên; khi khách về thì đóng phiên. Chỗ trống = sức chứa − số phiên đang mở.
  *
- * Phân quyền: nhân viên/quản lý/chủ có quyền ở chi nhánh (app.can_access_branch, đọc user_roles
- * trong DB). RLS chặn thêm một lớp: không thấy chi nhánh/phiên của tổ chức khác, không ghi phiên
- * ở chi nhánh không được giao.
+ * Phân quyền: nhân viên/quản lý/chủ có vai trò ở chi nhánh (toàn chuỗi thì mọi chi nhánh).
+ * - Route có :branchId: guard kiểm tra trước (@RequireRole trong controller).
+ * - Route theo :id của phiên: guard chỉ chặn người không có vai trò nhân viên nào; closeActive() kiểm tra
+ *   chi nhánh của phiên sau khi tải.
+ * RLS là lớp bảo vệ chính: không thấy chi nhánh/phiên của tổ chức khác, không thấy phiên của chi nhánh
+ * không được giao (nên báo 404), không ghi phiên ở chi nhánh không được giao.
  *
  * Giờ: mọi mốc thời gian lấy từ now() của DB trong giao dịch (giờ máy chủ), nên
  * ended_at >= started_at luôn đúng dù đồng hồ của các instance API lệch nhau.
@@ -102,12 +102,13 @@ export class SeatSessionsService {
   constructor(
     private readonly rls: RlsContextService,
     private readonly occupancy: OccupancyService,
+    private readonly authorization: AuthorizationService,
   ) {}
 
   /** Mở phiên ngồi. Hết chỗ hoặc khách đang có phiên mở thì báo 409. */
   async checkIn(user: AuthUser, branchId: string, dto: CheckInDto): Promise<SeatSessionView> {
     const session = await this.rls.run(async (tx) => {
-      await this.assertBranchAccess(tx, branchId);
+      await this.assertBranchExists(tx, branchId);
       const customer = dto.memberCode
         ? await this.findCustomerByMemberCode(tx, dto.memberCode)
         : await this.findOrCreateGuest(tx, user, dto.guest!);
@@ -150,7 +151,7 @@ export class SeatSessionsService {
   /** Các phiên đang mở ở chi nhánh, cũ nhất trước. Lọc theo mã thành viên khi quét QR lúc khách về. */
   async listActive(branchId: string, query: ActiveSessionsQuery): Promise<SeatSessionView[]> {
     const rows = await this.rls.run(async (tx) => {
-      await this.assertBranchAccess(tx, branchId);
+      await this.assertBranchExists(tx, branchId);
       return tx.seat_sessions.findMany({
         where: {
           branch_id: branchId,
@@ -225,7 +226,7 @@ export class SeatSessionsService {
         throw new NotFoundException('Không tìm thấy phiên ngồi.');
       }
       // Khách vẫn thấy phiên của chính mình (policy seat_sessions_select_own) nhưng không được đóng.
-      await this.assertCanAccess(tx, current.branch_id);
+      await this.authorization.authorize(BranchRolePolicy, 'has', user, STAFF_ROLES, current.branch_id);
       if (current.status !== 'active') {
         throw new ConflictException('Phiên đã đóng hoặc đã hủy.');
       }
@@ -244,20 +245,11 @@ export class SeatSessionsService {
     return toView(session);
   }
 
-  /** Chi nhánh tồn tại trong tổ chức (404) và người dùng có quyền ở đó (403). */
-  private async assertBranchAccess(tx: Tx, branchId: string): Promise<void> {
+  /** Chi nhánh tồn tại trong tổ chức (404). Quyền ở chi nhánh đã được guard kiểm tra (@RequireRole). */
+  private async assertBranchExists(tx: Tx, branchId: string): Promise<void> {
     const branch = await tx.branches.findFirst({ where: { id: branchId, deleted_at: null }, select: { id: true } });
     if (!branch) {
       throw new NotFoundException('Không tìm thấy chi nhánh.');
-    }
-    await this.assertCanAccess(tx, branchId);
-  }
-
-  private async assertCanAccess(tx: Tx, branchId: string): Promise<void> {
-    const [{ allowed }] = await tx.$queryRaw<{ allowed: boolean }[]>`
-      SELECT app.can_access_branch(${branchId}::uuid) AS allowed`;
-    if (!allowed) {
-      throw new ForbiddenException('Bạn không có quyền thao tác tại chi nhánh này.');
     }
   }
 

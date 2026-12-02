@@ -7,7 +7,7 @@ export type CopyStatus = z.infer<typeof copyStatusEnum>;
 export const listBooksQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   category: z.string().trim().max(100).optional(),
-  language: z.enum(['vi', 'en']).optional(),
+  language: z.enum(['vi', 'en', 'ja']).optional(),
   branchId: uuidSchema.optional(),
   availableOnly: z
     .enum(['true', 'false'])
@@ -17,6 +17,15 @@ export const listBooksQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type ListBooksQueryDto = z.infer<typeof listBooksQuerySchema>;
+
+export const aiSearchQuerySchema = z.object({
+  q: z.string().trim().min(1, 'Từ khóa tìm kiếm không được để trống').max(300),
+  branchId: uuidSchema.optional(),
+  language: z.string().trim().min(1).max(10).optional(),
+  mode: z.enum(['hybrid', 'lexical', 'vector']).default('hybrid'),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+export type AiSearchQueryDto = z.infer<typeof aiSearchQuerySchema>;
 
 export const createBookSchema = z.object({
   title: z.string().trim().min(1, 'Tên sách không được để trống').max(500),

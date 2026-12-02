@@ -7,7 +7,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   directUrl  = env("DIRECT_URL")
-  extensions = [vector]
+  extensions = [vector, pg_trgm]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -156,6 +156,7 @@ model books {
   description     String?
   categories      String[]                 @default([])
   search_vector   Unsupported("tsvector")? @default(dbgenerated("to_tsvector('simple'::regconfig, (((((COALESCE(title, ''::character varying))::text || ' '::text) || COALESCE(authors, ''::text)) || ' '::text) || COALESCE(description, ''::text)))"))
+  embedding       Unsupported("vector(768)")?
   created_at      DateTime                 @default(now()) @db.Timestamptz(6)
   updated_at      DateTime                 @default(now()) @db.Timestamptz(6)
   deleted_at      DateTime?                @db.Timestamptz(6)

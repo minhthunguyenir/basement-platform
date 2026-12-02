@@ -51,7 +51,7 @@ export interface LoanItem {
   depositStatus: DepositStatus | null;
   depositMethod: DepositMethod | null;
   refundAmount: number;
-  issuedBy: StaffRef;
+  issuedBy: StaffRef | null;
   receivedBy: StaffRef | null;
   createdAt: string;
   overdueDays: number;

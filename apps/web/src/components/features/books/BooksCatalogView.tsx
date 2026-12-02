@@ -11,7 +11,7 @@ import type { CurrentUser } from "@/types/auth";
 import type { BookListItem, ListBooksResponse } from "@/types/books";
 import { BookCopiesDrawer } from "./BookCopiesDrawer";
 import { BookFormModal } from "./BookFormModal";
-import { BRANCHES, STANDARD_CATEGORIES, getBookPermissions } from "./permissions";
+import { BRANCHES, STANDARD_CATEGORIES, canModifyBook, getBookPermissions } from "./permissions";
 
 const LIMIT = 20;
 const FIELD = "h-10 border border-hairline bg-white px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-signal";
@@ -264,7 +264,7 @@ export function BooksCatalogView() {
                     <Button variant="outline" className="h-8 px-3 text-xs" onClick={() => setDrawerBookId(book.id)}>
                       Bản sao
                     </Button>
-                    {canManage && (
+                    {canModifyBook(permissions, book.branches.map((b) => b.branchId)) && (
                       <>
                         <Button variant="outline" className="h-8 px-3 text-xs" onClick={() => setFormBook(book)}>
                           Sửa

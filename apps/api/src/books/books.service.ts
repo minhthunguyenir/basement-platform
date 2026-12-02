@@ -24,24 +24,51 @@ export class BooksService {
     private readonly authUsers: AuthUsersService,
   ) {}
 
-  /** Kiểm tra quyền quản lý kho sách (owner, branch_manager, staff). */
-  private async assertStaffOrManager(user: AuthUser, targetBranchId?: string) {
+  /**
+   * Chỉ owner và branch_manager được thêm/sửa/xóa. Staff chỉ được xem.
+   * Owner (hoặc vai trò cấp chuỗi) thao tác mọi chi nhánh; branch_manager chỉ trong chi nhánh của mình.
+   */
+  private async getManagerScope(user: AuthUser) {
     const roles = await this.authUsers.findRoles(user);
-    const staffRoles = roles.filter((r) =>
-      ['owner', 'branch_manager', 'staff'].includes(r.role),
-    );
-
-    if (staffRoles.length === 0) {
-      throw new ForbiddenException('Chỉ nhân viên hoặc quản lý mới có quyền thao tác kho sách.');
+    const managerRoles = roles.filter((r) => r.role === 'owner' || r.role === 'branch_manager');
+    if (managerRoles.length === 0) {
+      throw new ForbiddenException('Chỉ chủ chuỗi hoặc quản lý chi nhánh mới có quyền thêm/sửa/xóa.');
     }
+    const isOwner = managerRoles.some((r) => r.role === 'owner');
+    const branchIds = new Set(
+      managerRoles.flatMap((r) => (r.branch ? [r.branch.id] : [])),
+    );
+    return { isOwner, branchIds };
+  }
 
-    // Owner hoặc role cấp chuỗi (branch === null) có quyền toàn bộ chi nhánh
-    const hasChainAccess = staffRoles.some((r) => r.role === 'owner' || r.branch === null);
-    if (hasChainAccess || !targetBranchId) return;
-
-    const hasBranchAccess = staffRoles.some((r) => r.branch?.id === targetBranchId);
-    if (!hasBranchAccess) {
+  /** Kiểm tra quyền thao tác bản sao tại một chi nhánh. */
+  private async assertStaffOrManager(user: AuthUser, targetBranchId?: string) {
+    const { isOwner, branchIds } = await this.getManagerScope(user);
+    if (isOwner || !targetBranchId) return;
+    if (!branchIds.has(targetBranchId)) {
       throw new ForbiddenException('Bạn không có quyền quản lý bản sao tại chi nhánh này.');
+    }
+  }
+
+  /** Manager chỉ được sửa/xóa đầu sách khi chưa có bản sao ở chi nhánh khác. */
+  private async assertCanModifyBook(
+    user: AuthUser,
+    tx: Prisma.TransactionClient,
+    bookId: string,
+  ) {
+    const { isOwner, branchIds } = await this.getManagerScope(user);
+    if (isOwner) return;
+    const foreign = await tx.book_copies.count({
+      where: {
+        book_id: bookId,
+        deleted_at: null,
+        branch_id: { notIn: Array.from(branchIds) },
+      },
+    });
+    if (foreign > 0) {
+      throw new ForbiddenException(
+        'Đầu sách đã có bản sao ở chi nhánh khác, chỉ chủ chuỗi mới được sửa/xóa.',
+      );
     }
   }
 
@@ -178,7 +205,7 @@ export class BooksService {
 
   /** Thêm đầu sách mới vào danh mục dùng chung của chuỗi. */
   async create(user: AuthUser, dto: CreateBookDto) {
-    await this.assertStaffOrManager(user);
+    await this.getManagerScope(user);
 
     return this.prisma.withContext(
       { organizationId: user.organizationId, userId: user.id },
@@ -209,7 +236,7 @@ export class BooksService {
 
   /** Cập nhật thông tin đầu sách. */
   async update(user: AuthUser, bookId: string, dto: UpdateBookDto) {
-    await this.assertStaffOrManager(user);
+    await this.getManagerScope(user);
 
     return this.prisma.withContext(
       { organizationId: user.organizationId, userId: user.id },
@@ -220,6 +247,8 @@ export class BooksService {
         if (!existing) {
           throw new NotFoundException('Không tìm thấy đầu sách.');
         }
+
+        await this.assertCanModifyBook(user, tx, bookId);
 
         if (dto.isbn && dto.isbn !== existing.isbn) {
           const dup = await tx.books.findFirst({
@@ -252,7 +281,7 @@ export class BooksService {
 
   /** Xóa mềm đầu sách (chặn nếu đang có bản sao được mượn). */
   async remove(user: AuthUser, bookId: string) {
-    await this.assertStaffOrManager(user);
+    await this.getManagerScope(user);
 
     return this.prisma.withContext(
       { organizationId: user.organizationId, userId: user.id },
@@ -263,6 +292,8 @@ export class BooksService {
         if (!existing) {
           throw new NotFoundException('Không tìm thấy đầu sách.');
         }
+
+        await this.assertCanModifyBook(user, tx, bookId);
 
         const activeLoansCount = await tx.book_copies.count({
           where: {

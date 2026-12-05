@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { phoneSchema } from '../common/contact-schemas';
 
 export const seatingTypeSchema = z.enum(['laptop', 'no_laptop']);
 
@@ -10,11 +11,7 @@ const reasonSchema = z.string().trim().min(1, 'Phải nhập lý do').max(500);
 
 export const guestSchema = z
   .object({
-    phone: z
-      .string()
-      .trim()
-      .regex(/^\+?[0-9]{8,15}$/, 'Số điện thoại không hợp lệ')
-      .optional(),
+    phone: phoneSchema.optional(),
     fullName: z.string().trim().min(1).max(200).optional(),
   })
   .strict()

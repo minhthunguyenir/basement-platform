@@ -17,6 +17,9 @@ async function bootstrap() {
     .addTag('auth', 'Đăng nhập và thông tin người dùng hiện tại')
     .addTag('occupancy', 'Số chỗ trống công khai; cập nhật tức thì qua Socket.IO namespace /occupancy')
     .addTag('seat-sessions', 'Check-in/check-out tại quầy (nhân viên)')
+    .addTag('branches', 'Chi nhánh: xem công khai; chủ chuỗi thêm/khóa; quản lý sửa chi nhánh mình')
+    .addTag('customers', 'Tài khoản khách tạo tại quầy (nhân viên), không có đăng ký công khai')
+    .addTag('accounts', 'Tài khoản nhân viên, vai trò, khóa và đặt lại mật khẩu')
     .addBearerAuth()
     .build();
 

@@ -231,13 +231,13 @@ describe('Phân hệ B: check-in/check-out và số chỗ trống (e2e)', () => 
     expect(t1((await api().get('/occupancy')).body)).toMatchObject({ activeSessions: 2, freeSeats: 0 });
   });
 
-  it('khách vãng lai: tạo mới với mã VL-, lần sau cùng số điện thoại thì dùng lại', async () => {
+  it('khách vãng lai: tạo mới với mã BSM-, lần sau cùng số điện thoại thì dùng lại', async () => {
     const first = await checkIn(STAFF_T1, BRANCH_T1, {
       seatingType: 'no_laptop',
       guest: { phone: '0911999001', fullName: 'Lan' },
     }).expect(201);
     expect(first.body.customer).toMatchObject({ isGuest: true, fullName: 'Lan', phone: '0911999001' });
-    expect(first.body.customer.memberCode).toMatch(/^VL-/);
+    expect(first.body.customer.memberCode).toMatch(/^BSM-/);
     await api().post(`/seat-sessions/${first.body.id}/check-out`).set(as(STAFF_T1)).expect(200);
 
     const again = await checkIn(STAFF_T1, BRANCH_T1, { seatingType: 'laptop', guest: { phone: '0911999001' } }).expect(201);

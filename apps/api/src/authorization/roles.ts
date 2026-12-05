@@ -8,6 +8,9 @@ export const STAFF_ROLES = ['owner', 'branch_manager', 'staff'] as const satisfi
 /** Người quản lý: quản lý chi nhánh, chủ chuỗi (giống app.can_manage_branch). */
 export const MANAGER_ROLES = ['owner', 'branch_manager'] as const satisfies readonly Role[];
 
+/** Chỉ chủ chuỗi (giống app.is_owner()). */
+export const OWNER_ROLES = ['owner'] as const satisfies readonly Role[];
+
 const ROLE_LABELS: Record<Role, string> = {
   owner: 'chủ chuỗi',
   branch_manager: 'quản lý chi nhánh',

@@ -8,6 +8,8 @@ import { BooksModule } from './books/books.module';
 import { BookLoansModule } from './book-loans/book-loans.module';
 import { OccupancyModule } from './occupancy/occupancy.module';
 import { SeatSessionsModule } from './seat-sessions/seat-sessions.module';
+import { BranchesModule } from './branches/branches.module';
+import { AccountsModule } from './accounts/accounts.module';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { SeatSessionsModule } from './seat-sessions/seat-sessions.module';
     BookLoansModule,
     OccupancyModule,
     SeatSessionsModule,
+    BranchesModule,
+    AccountsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

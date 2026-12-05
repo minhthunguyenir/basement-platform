@@ -14,7 +14,7 @@ import type { App } from 'supertest/types';
 import { AuthController } from './auth.controller';
 import { AuthUsersService } from './auth-users.service';
 import { CredentialsService } from './credentials.service';
-import { LOGIN_ATTEMPT_LIMIT, loginThrottlerOptions, loginTracker } from './login-throttle';
+import { LOGIN_ATTEMPT_LIMIT, authThrottlerOptions, loginTracker, passwordChangeTracker } from './login-throttle';
 
 describe('loginTracker', () => {
   it('cùng tài khoản dù khác hoa thường/khoảng trắng: chung một bộ đếm', () => {
@@ -27,6 +27,13 @@ describe('loginTracker', () => {
     const a = loginTracker({ ip: '1.1.1.1', headers: { 'x-forwarded-for': '9.9.9.9' }, body: { login: 'x' } });
     const b = loginTracker({ ip: '2.2.2.2', body: { login: 'x' } });
     expect(a).toBe(b);
+  });
+});
+
+describe('passwordChangeTracker', () => {
+  it('đếm theo người dùng đã đăng nhập, không theo body', () => {
+    expect(passwordChangeTracker({ user: { id: 'u1' }, body: { login: 'x' } })).toBe('password:u1');
+    expect(passwordChangeTracker({ user: { id: 'u1' } })).not.toBe(passwordChangeTracker({ user: { id: 'u2' } }));
   });
 });
 
@@ -45,7 +52,7 @@ describe('POST /auth/login: giới hạn số lần thử', () => {
   beforeEach(async () => {
     verify = jest.fn().mockResolvedValue(null); // luôn sai mật khẩu
     const moduleRef = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot(loginThrottlerOptions)],
+      imports: [ThrottlerModule.forRoot(authThrottlerOptions)],
       controllers: [AuthController],
       providers: [
         { provide: CredentialsService, useValue: { verify } },

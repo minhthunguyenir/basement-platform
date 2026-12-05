@@ -37,3 +37,14 @@ body {
     linear-gradient(90deg, var(--border-hairline) 1px, transparent 1px);
   background-size: 32px 32px;
 }
+
+/*
+ * Sidebar thu gọn (desktop). Thuộc tính do script trong app/layout.tsx đặt trước lần vẽ đầu và do
+ * useSidebarCollapsed cập nhật khi bấm nút. Không nằm trong @layer nên thắng class w-64 của Tailwind.
+ */
+html[data-sidebar-collapsed] #sidebar {
+  width: 0;
+}
+html[data-sidebar-collapsed] #sidebar > div {
+  opacity: 0;
+}

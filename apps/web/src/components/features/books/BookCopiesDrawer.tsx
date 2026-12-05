@@ -7,7 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
 import type { BookDetail, CopyStatus } from "@/types/books";
 import { BookFormModal } from "./BookFormModal";
-import { BRANCHES, STATUS_LABELS, type BookPermissions } from "./permissions";
+import { useActiveBranches } from "../branches/useActiveBranches";
+import { STATUS_LABELS, canManageBranch, type BookPermissions } from "./permissions";
 
 const FIELD = "h-10 border border-hairline bg-white px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-signal";
 
@@ -19,12 +20,15 @@ interface BookCopiesDrawerProps {
 
 export function BookCopiesDrawer({ bookId, permissions, onClose }: BookCopiesDrawerProps) {
   const queryClient = useQueryClient();
-  const { canManage, managedBranchIds } = permissions;
-  const allowedBranches = BRANCHES.filter((b) => managedBranchIds.includes(b.id));
+  const { canManage } = permissions;
+  const branches = useActiveBranches();
+  const allowedBranches = (branches.data ?? []).filter((b) => canManageBranch(permissions, b.id));
 
   const [filter, setFilter] = useState<string>("all");
   const [editing, setEditing] = useState(false);
-  const [branchId, setBranchId] = useState<string>(allowedBranches[0]?.id ?? "");
+  // Danh sách chi nhánh tải bất đồng bộ: chưa chọn thì mặc định chi nhánh đầu tiên được phép.
+  const [pickedBranchId, setBranchId] = useState<string>("");
+  const branchId = pickedBranchId || allowedBranches[0]?.id || "";
   const [barcode, setBarcode] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -156,7 +160,7 @@ export function BookCopiesDrawer({ bookId, permissions, onClose }: BookCopiesDra
 
             <section className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">
-                {[{ code: "all", label: "Tất cả" }, ...BRANCHES.map((b) => ({ code: b.code, label: b.code }))].map((f) => (
+                {[{ code: "all", label: "Tất cả" }, ...(branches.data ?? []).map((b) => ({ code: b.code, label: b.code }))].map((f) => (
                   <button
                     key={f.code}
                     type="button"
@@ -189,7 +193,7 @@ export function BookCopiesDrawer({ bookId, permissions, onClose }: BookCopiesDra
                       </tr>
                     )}
                     {copies.map((copy) => {
-                      const mine = managedBranchIds.includes(copy.branch_id);
+                      const mine = canManageBranch(permissions, copy.branch_id);
                       const locked = copy.status === "on_loan";
                       return (
                         <tr key={copy.id} className="border-t border-hairline">

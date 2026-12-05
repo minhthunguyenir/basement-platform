@@ -7,7 +7,8 @@ import { AuthController } from './auth.controller';
 import { AuthUsersService } from './auth-users.service';
 import { CredentialsService } from './credentials.service';
 import { JwtAuth } from './jwt-auth.provider';
-import { loginThrottlerOptions } from './login-throttle';
+import { authThrottlerOptions } from './login-throttle';
+import { PasswordService } from './password.service';
 import { RlsContextService } from './rls-context.service';
 import './auth.types';
 
@@ -27,7 +28,8 @@ function accessTokenSecret(): string {
 /**
  * Đăng nhập bằng mật khẩu, cấp access token JWT (HS256, 12 giờ, không có refresh token: hết hạn thì
  * đăng nhập lại; không cần bảng hay Redis để lưu). Guard toàn cục: mọi route cần token, trừ @Public().
- * POST /auth/login bị giới hạn số lần thử cho mỗi tài khoản (xem login-throttle.ts).
+ * POST /auth/login bị giới hạn số lần thử cho mỗi tài khoản, POST /auth/change-password cho mỗi người dùng
+ * (xem login-throttle.ts). PasswordService (băm/kiểm tra mật khẩu, một hàng đợi chung) được export cho module khác.
  */
 @Module({
   imports: [
@@ -46,10 +48,10 @@ function accessTokenSecret(): string {
     // Guard toàn cục, từ chối mặc định: route nào cũng phải khai báo @RequireRole(...), @Can(...),
     // @Can.Anyone() (đăng nhập là đủ) hoặc @Public().
     AuthorizationModule.forRoot({ policies: [BranchRolePolicy] }),
-    ThrottlerModule.forRoot(loginThrottlerOptions),
+    ThrottlerModule.forRoot(authThrottlerOptions),
   ],
   controllers: [AuthController],
-  providers: [JwtAuth, CredentialsService, AuthUsersService, RlsContextService],
-  exports: [AuthUsersService, RlsContextService],
+  providers: [JwtAuth, CredentialsService, AuthUsersService, RlsContextService, PasswordService],
+  exports: [AuthUsersService, RlsContextService, PasswordService],
 })
 export class AuthModule {}

@@ -6,7 +6,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { BranchRolePolicy } from '../authorization/branch-role.policy';
 import { STAFF_ROLES } from '../authorization/roles';
 import { OccupancyService } from '../occupancy/occupancy.service';
-import { generateGuestMemberCode } from './guest-member-code';
+import { generateMemberCode } from '../common/member-code';
 import type { ActiveSessionsQuery, CheckInDto, GuestDto, ManualCloseDto, VoidDto } from './seat-sessions.schemas';
 
 type Tx = Prisma.TransactionClient;
@@ -266,7 +266,7 @@ export class SeatSessionsService {
 
   /**
    * Khách vãng lai: có số điện thoại thì dùng lại khách vãng lai cũ cùng số; số đó thuộc tài khoản
-   * khách hàng thì báo nhân viên quét mã thành viên. Không có thì tạo mới với mã `VL-…`.
+   * khách hàng thì báo nhân viên quét mã thành viên. Không có thì tạo mới với mã `BSM-…`.
    */
   private async findOrCreateGuest(tx: Tx, user: AuthUser, guest: GuestDto): Promise<CustomerRow> {
     if (guest.phone) {
@@ -295,7 +295,7 @@ export class SeatSessionsService {
         organization_id: user.organizationId,
         full_name: guest.fullName ?? null,
         phone: guest.phone ?? null,
-        member_code: generateGuestMemberCode(),
+        member_code: generateMemberCode(),
         is_guest: true,
       },
       select: customerSelect,

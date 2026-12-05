@@ -19,6 +19,7 @@ const FALLBACK_MESSAGES: Record<number, string> = {
   401: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại.",
   403: "Bạn không có quyền thực hiện thao tác này.",
   404: "Không tìm thấy dữ liệu.",
+  409: "Dữ liệu bị trùng hoặc đã thay đổi, vui lòng kiểm tra lại.",
   429: "Bạn thao tác quá nhanh, vui lòng thử lại sau.",
 };
 
@@ -64,5 +65,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     const message = (await readErrorMessage(response)) ?? FALLBACK_MESSAGES[response.status];
     throw new ApiError(response.status, message ?? `Máy chủ trả lỗi ${response.status}.`);
   }
+  // 204 No Content (vd. đổi mật khẩu): không có body.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }

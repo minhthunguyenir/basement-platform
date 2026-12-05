@@ -18,7 +18,8 @@ import {
 import { AiSearchResults } from "./AiSearchResults";
 import { BookCopiesDrawer } from "./BookCopiesDrawer";
 import { BookFormModal } from "./BookFormModal";
-import { BRANCHES, STANDARD_CATEGORIES, canModifyBook, getBookPermissions } from "./permissions";
+import { useActiveBranches } from "../branches/useActiveBranches";
+import { STANDARD_CATEGORIES, canModifyBook, getBookPermissions } from "./permissions";
 
 const LIMIT = 20;
 const AI_SEARCH_LIMIT = 20;
@@ -74,6 +75,7 @@ export function BooksCatalogView() {
     enabled: token !== null,
   });
   const permissions = getBookPermissions(me.data);
+  const branches = useActiveBranches();
   const { canManage } = permissions;
   const isStaff = (me.data?.roles ?? []).some((r) => r.role !== "customer");
 
@@ -271,7 +273,7 @@ export function BooksCatalogView() {
           aria-label="Chi nhánh"
         >
           <option value="">Mọi chi nhánh</option>
-          {BRANCHES.map((b) => (
+          {(branches.data ?? []).map((b) => (
             <option key={b.id} value={b.id}>
               {b.code} - {b.name}
             </option>

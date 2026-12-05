@@ -1,11 +1,5 @@
 import type { CurrentUser } from "@/types/auth";
 
-export const BRANCHES = [
-  { id: "00000000-0000-4000-b000-000000000001", code: "HCM", name: "TP.HCM" },
-  { id: "00000000-0000-4000-b000-000000000002", code: "DAD", name: "Đà Nẵng" },
-  { id: "00000000-0000-4000-b000-000000000003", code: "VCA", name: "Cần Thơ" },
-] as const;
-
 /** Thể loại chuẩn đã seed (apps/api/scripts/fetch-books.ts). */
 export const STANDARD_CATEGORIES = [
   "Công nghệ thông tin",
@@ -21,7 +15,7 @@ export interface BookPermissions {
   canManage: boolean;
   /** Owner / vai trò cấp chuỗi: sửa/xóa mọi đầu sách. */
   isOwner: boolean;
-  /** Chi nhánh được phép thao tác bản sao. */
+  /** Chi nhánh được phép thao tác bản sao (manager). Owner thao tác mọi chi nhánh, xem canManageBranch(). */
   managedBranchIds: string[];
 }
 
@@ -29,10 +23,15 @@ export function getBookPermissions(user: CurrentUser | undefined): BookPermissio
   const managerRoles = (user?.roles ?? []).filter((r) => r.role === "owner" || r.role === "branch_manager");
   if (managerRoles.length === 0) return { canManage: false, isOwner: false, managedBranchIds: [] };
   if (managerRoles.some((r) => r.role === "owner")) {
-    return { canManage: true, isOwner: true, managedBranchIds: BRANCHES.map((b) => b.id) };
+    return { canManage: true, isOwner: true, managedBranchIds: [] };
   }
   const ids = managerRoles.flatMap((r) => (r.branch ? [r.branch.id] : []));
   return { canManage: true, isOwner: false, managedBranchIds: Array.from(new Set(ids)) };
+}
+
+/** Được thêm/sửa/xóa bản sao tại chi nhánh `branchId`: owner mọi chi nhánh, manager chi nhánh mình. */
+export function canManageBranch(permissions: BookPermissions, branchId: string): boolean {
+  return permissions.canManage && (permissions.isOwner || permissions.managedBranchIds.includes(branchId));
 }
 
 /** Manager chỉ sửa/xóa đầu sách khi mọi bản sao đều thuộc chi nhánh của mình. */

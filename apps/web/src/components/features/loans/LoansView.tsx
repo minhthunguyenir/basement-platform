@@ -10,7 +10,7 @@ import { apiFetch } from "@/lib/api-client";
 import { readToken, useAuthToken } from "@/lib/auth-token";
 import type { CurrentUser } from "@/types/auth";
 import type { ListLoansResponse, LoanFilterStatus, LoanItem, LoanStats } from "@/types/loans";
-import { BRANCHES } from "../books/permissions";
+import { useActiveBranches } from "../branches/useActiveBranches";
 import { LoanDetailModal } from "./LoanDetailModal";
 import { LoanMoney } from "./LoanMoney";
 import { LoanCreateModal } from "./LoanCreateModal";
@@ -56,6 +56,7 @@ export function LoansView() {
     enabled: token !== null,
   });
   const isStaff = (me.data?.roles ?? []).some((r) => r.role !== "customer");
+  const branches = useActiveBranches();
 
   const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
   if (search) params.set("search", search);
@@ -166,7 +167,7 @@ export function LoansView() {
           aria-label="Chi nhánh"
         >
           <option value="">Mọi chi nhánh</option>
-          {BRANCHES.map((b) => (
+          {(branches.data ?? []).map((b) => (
             <option key={b.id} value={b.id}>
               {b.code} - {b.name}
             </option>

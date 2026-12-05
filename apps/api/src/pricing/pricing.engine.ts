@@ -107,7 +107,10 @@ export function priceSession(input: PricingInput): PricingResult {
     }
     const pricePerHour = slot.pricePerHour[input.seatingType];
     if (pricePerHour === undefined) {
-      throw new PricingError(`Khung giờ ${slot.timeSlotId} chưa có đơn giá cho hình thức ngồi ${input.seatingType}.`);
+      throw new PricingError(
+        `Khung giờ ${DAY_NAMES[dayOfWeek]} ${formatSecondOfDay(slot.startSecond)}–${formatSecondOfDay(slot.endSecond)} ` +
+          `chưa có đơn giá cho hình thức ngồi ${SEATING_LABELS[input.seatingType]}.`,
+      );
     }
     if (pricePerHour < 0n) {
       throw new PricingError('Đơn giá không được âm.');
@@ -194,6 +197,8 @@ const DAY_NAMES: Record<number, string> = {
   6: 'thứ Bảy',
   7: 'Chủ nhật',
 };
+
+const SEATING_LABELS: Record<SeatingType, string> = { laptop: 'có laptop', no_laptop: 'không laptop' };
 
 function isoDayOfWeek(localMidnight: Date): number {
   const day = localMidnight.getUTCDay(); // 0 = Chủ nhật

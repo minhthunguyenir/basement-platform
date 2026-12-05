@@ -200,7 +200,9 @@ describe('priceSession', () => {
 
   it('báo lỗi khi khung giờ thiếu đơn giá cho hình thức ngồi', () => {
     const slots = standardSlots().map((s) => ({ ...s, pricePerHour: { no_laptop: 4000n } }));
-    expect(() => price('2026-12-07T10:00', '2026-12-07T11:00', { timeSlots: slots })).toThrow(PricingError);
+    expect(() => price('2026-12-07T10:00', '2026-12-07T11:00', { timeSlots: slots })).toThrow(
+      new PricingError('Khung giờ thứ Hai 00:00–16:00 chưa có đơn giá cho hình thức ngồi có laptop.'),
+    );
   });
 
   it('báo lỗi khi giờ rời sớm hơn giờ vào', () => {

@@ -10,6 +10,7 @@ import { OccupancyModule } from './occupancy/occupancy.module';
 import { SeatSessionsModule } from './seat-sessions/seat-sessions.module';
 import { BranchesModule } from './branches/branches.module';
 import { AccountsModule } from './accounts/accounts.module';
+import { BillingModule } from './billing/billing.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { AccountsModule } from './accounts/accounts.module';
     SeatSessionsModule,
     BranchesModule,
     AccountsModule,
+    BillingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -7,6 +7,8 @@ import { BranchRolePolicy } from '../authorization/branch-role.policy';
 import { STAFF_ROLES } from '../authorization/roles';
 import { OccupancyService } from '../occupancy/occupancy.service';
 import { generateMemberCode } from '../common/member-code';
+import { InvoicesService, type InvoiceView } from '../billing/invoices.service';
+import { SeatBillingService } from '../billing/seat-billing.service';
 import type { ActiveSessionsQuery, CheckInDto, GuestDto, ManualCloseDto, VoidDto } from './seat-sessions.schemas';
 
 type Tx = Prisma.TransactionClient;
@@ -31,6 +33,7 @@ const sessionSelect = {
   close_reason: true,
   void_reason: true,
   users_seat_sessions_customer_id_organization_idTousers: { select: customerSelect },
+  memberships: { select: { id: true, ends_on: true } },
 } satisfies Prisma.seat_sessionsSelect;
 
 type CustomerRow = Prisma.usersGetPayload<{ select: typeof customerSelect }>;
@@ -55,6 +58,13 @@ export interface SeatSessionView {
     memberCode: string;
     isGuest: boolean;
   };
+  /** Gói tháng gắn lúc check-in (phủ cả phiên); `endsOn` dạng YYYY-MM-DD, tính cả ngày cuối. */
+  membership: { id: string; endsOn: string } | null;
+}
+
+/** Phiên vừa đóng kèm hóa đơn (check-out, đóng thủ công). Hủy phiên thì không có hóa đơn. */
+export interface ClosedSessionView extends SeatSessionView {
+  invoice: InvoiceView | null;
 }
 
 function toView(row: SessionRow): SeatSessionView {
@@ -77,6 +87,9 @@ function toView(row: SessionRow): SeatSessionView {
       memberCode: customer.member_code,
       isGuest: customer.is_guest,
     },
+    membership: row.memberships
+      ? { id: row.memberships.id, endsOn: row.memberships.ends_on.toISOString().slice(0, 10) }
+      : null,
   };
 }
 
@@ -94,8 +107,9 @@ function toView(row: SessionRow): SeatSessionView {
  * Giờ: mọi mốc thời gian lấy từ now() của DB trong giao dịch (giờ máy chủ), nên
  * ended_at >= started_at luôn đúng dù đồng hồ của các instance API lệch nhau.
  *
- * Chưa tính tiền (phân hệ C): check-out chưa tạo seat_session_segments và hóa đơn,
- * check-in chưa gắn gói tháng (membership_id để NULL).
+ * Tính tiền (phân hệ C): check-in gắn gói tháng còn hiệu lực (membership_id) để quầy thấy ngay khách có gói;
+ * check-out và đóng thủ công tách phiên thành đoạn, ghi seat_session_segments và lập hóa đơn trong cùng
+ * giao dịch (SeatBillingService). Hủy phiên không tính tiền.
  */
 @Injectable()
 export class SeatSessionsService {
@@ -103,6 +117,8 @@ export class SeatSessionsService {
     private readonly rls: RlsContextService,
     private readonly occupancy: OccupancyService,
     private readonly authorization: AuthorizationService,
+    private readonly billing: SeatBillingService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   /** Mở phiên ngồi. Hết chỗ hoặc khách đang có phiên mở thì báo 409. */
@@ -124,6 +140,8 @@ export class SeatSessionsService {
       }
 
       const now = await this.dbNow(tx);
+      // Gói còn hiệu lực lúc vào thì phủ cả phiên. Mua gói khi đang ngồi thì phiên này vẫn tính tiền.
+      const membership = await this.billing.findActiveMembership(tx, customer.id, now);
       try {
         return await tx.seat_sessions.create({
           data: {
@@ -131,6 +149,7 @@ export class SeatSessionsService {
             branch_id: branchId,
             customer_id: customer.id,
             seating_type: dto.seatingType,
+            membership_id: membership?.id ?? null,
             started_at: now,
             opened_by: user.id,
           },
@@ -167,9 +186,9 @@ export class SeatSessionsService {
     return rows.map(toView);
   }
 
-  /** Check-out bình thường: khách về lúc này. */
-  checkOut(user: AuthUser, sessionId: string): Promise<SeatSessionView> {
-    return this.closeActive(user, sessionId, (now) => ({
+  /** Check-out bình thường: khách về lúc này. Lập hóa đơn phiên ngồi. */
+  checkOut(user: AuthUser, sessionId: string): Promise<ClosedSessionView> {
+    return this.closeActive(user, sessionId, true, (now) => ({
       status: 'closed',
       ended_at: now,
       closed_at: now,
@@ -178,9 +197,12 @@ export class SeatSessionsService {
     }));
   }
 
-  /** Đóng phiên khách quên check-out. Giờ rời do nhân viên ước tính, không sớm hơn giờ vào. */
-  manualClose(user: AuthUser, sessionId: string, dto: ManualCloseDto): Promise<SeatSessionView> {
-    return this.closeActive(user, sessionId, (now, session) => {
+  /**
+   * Đóng phiên khách quên check-out. Giờ rời do nhân viên ước tính, không sớm hơn giờ vào.
+   * Vẫn lập hóa đơn tính đến giờ rời ước tính (khách còn nợ thì hóa đơn ở trạng thái chưa thu).
+   */
+  manualClose(user: AuthUser, sessionId: string, dto: ManualCloseDto): Promise<ClosedSessionView> {
+    return this.closeActive(user, sessionId, true, (now, session) => {
       const endedAt = dto.endedAt ? new Date(dto.endedAt) : now;
       if (endedAt > now) {
         throw new BadRequestException('Giờ rời không được ở tương lai.');
@@ -200,8 +222,8 @@ export class SeatSessionsService {
   }
 
   /** Hủy phiên mở nhầm (nhầm khách, nhầm hình thức ngồi). Phiên hủy không tính tiền. */
-  voidSession(user: AuthUser, sessionId: string, dto: VoidDto): Promise<SeatSessionView> {
-    return this.closeActive(user, sessionId, (now) => ({
+  voidSession(user: AuthUser, sessionId: string, dto: VoidDto): Promise<ClosedSessionView> {
+    return this.closeActive(user, sessionId, false, (now) => ({
       status: 'void',
       ended_at: now,
       voided_at: now,
@@ -210,13 +232,17 @@ export class SeatSessionsService {
     }));
   }
 
-  /** Chuyển một phiên đang mở sang trạng thái kết thúc, rồi phát số chỗ mới. */
+  /**
+   * Chuyển một phiên đang mở sang trạng thái kết thúc (và lập hóa đơn nếu `bill`), rồi phát số chỗ mới.
+   * Tính tiền lỗi (thiếu khung giờ/đơn giá) thì cả giao dịch bị hủy: phiên vẫn mở.
+   */
   private async closeActive(
     user: AuthUser,
     sessionId: string,
+    bill: boolean,
     changes: (now: Date, session: { started_at: Date }) => Prisma.seat_sessionsUncheckedUpdateManyInput,
-  ): Promise<SeatSessionView> {
-    const session = await this.rls.run(async (tx) => {
+  ): Promise<ClosedSessionView> {
+    const result = await this.rls.run(async (tx) => {
       const current = await tx.seat_sessions.findFirst({
         where: { id: sessionId },
         select: { branch_id: true, status: true, started_at: true },
@@ -239,10 +265,24 @@ export class SeatSessionsService {
       if (count === 0) {
         throw new ConflictException('Phiên đã đóng hoặc đã hủy.');
       }
-      return tx.seat_sessions.findFirstOrThrow({ where: { id: sessionId }, select: sessionSelect });
+      const session = await tx.seat_sessions.findFirstOrThrow({
+        where: { id: sessionId },
+        select: { ...sessionSelect, organization_id: true, customer_id: true, membership_id: true },
+      });
+      let invoice: InvoiceView | null = null;
+      if (bill) {
+        const invoiceId = await this.billing.billSession(
+          tx,
+          { ...session, ended_at: session.ended_at! },
+          user.id,
+          now,
+        );
+        invoice = await this.invoices.findView(tx, invoiceId);
+      }
+      return { session, invoice };
     });
     await this.occupancy.publishChange(user.organizationId);
-    return toView(session);
+    return { ...toView(result.session), invoice: result.invoice };
   }
 
   /** Chi nhánh tồn tại trong tổ chức (404). Quyền ở chi nhánh đã được guard kiểm tra (@RequireRole). */

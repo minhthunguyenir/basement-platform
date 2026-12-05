@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
-import { compareBranchCodes } from "@/lib/constants";
 import { hasRoleAt, isOwner, MANAGER_ROLES } from "@/lib/roles";
 import type { Branch } from "@/types/branches";
 import { useMe } from "../auth/useCurrentUser";
 import { BranchFormDialog } from "./BranchFormDialog";
+import { useActiveBranches } from "./useActiveBranches";
 import { formatOpeningHours, formatVnd } from "./format";
 
 const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3";
@@ -28,10 +28,7 @@ export function BranchesView() {
   const [editing, setEditing] = useState<Branch | "new" | null>(null);
   const [pending, setPending] = useState<Pending>(null);
 
-  const branches = useQuery({
-    queryKey: ["branches", "active"],
-    queryFn: () => apiFetch<Branch[]>("/branches"),
-  });
+  const branches = useActiveBranches();
   const locked = useQuery({
     queryKey: ["branches", "locked"],
     queryFn: () => apiFetch<Branch[]>("/branches/locked"),
@@ -47,7 +44,7 @@ export function BranchesView() {
     },
   });
 
-  const sorted = [...(branches.data ?? [])].sort((a, b) => compareBranchCodes(a.code, b.code));
+  const sorted = branches.data ?? [];
 
   return (
     <section className="flex flex-col gap-5">

@@ -8,12 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/BranchFolderTabs";
 import { apiFetch } from "@/lib/api-client";
-import { compareBranchCodes } from "@/lib/constants";
 import { hasRoleAt, isOwner, MANAGER_ROLES, ROLE_LABELS } from "@/lib/roles";
 import type { Account, AccountRole, GrantableRole } from "@/types/accounts";
 import type { CurrentUser } from "@/types/auth";
-import type { Branch } from "@/types/branches";
 import { CreateStaffDialog, EditAccountDialog, GrantRoleDialog, ResetPasswordDialog } from "./AccountDialogs";
+import { useActiveBranches } from "../branches/useActiveBranches";
 import { AccountList, type AccountAction } from "./AccountList";
 
 type Open =
@@ -43,13 +42,8 @@ export function AccountsView({ user }: { user: CurrentUser }) {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const branches = useQuery({
-    queryKey: ["branches", "active"],
-    queryFn: () => apiFetch<Branch[]>("/branches"),
-  });
-  const managed = (branches.data ?? [])
-    .filter((b) => hasRoleAt(user, MANAGER_ROLES, b.id))
-    .sort((a, b) => compareBranchCodes(a.code, b.code));
+  const branches = useActiveBranches();
+  const managed = (branches.data ?? []).filter((b) => hasRoleAt(user, MANAGER_ROLES, b.id));
   const selectedBranch = selectedCode ? managed.find((b) => b.code === selectedCode) : undefined;
 
   const params = new URLSearchParams();

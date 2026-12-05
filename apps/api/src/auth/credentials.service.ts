@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { PasswordHasher } from '@nestjs/authentication';
-import { ConcurrencyLimit } from '../common/concurrency-limit';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import type { AuthUser } from './auth.types';
 import { defaultOrganizationId } from './default-organization';
+import { PasswordService } from './password.service';
 
 export interface VerifiedCredentials {
   userId: string;
@@ -14,24 +14,13 @@ interface LoginLookupRow {
   password_hash: string | null;
 }
 
-/** Hash do PasswordHasher tạo ra; giá trị khác (vd. placeholder của seed) coi như chưa có mật khẩu. */
-const SCRYPT_HASH_PREFIX = '$scrypt$';
-
-/**
- * Mỗi lần kiểm tra scrypt (logN 17) dùng ~128 MiB. Render Free chỉ có 512 MB, nên chỉ cho 2 lần
- * chạy cùng lúc (~256 MiB); các lần khác xếp hàng chờ thay vì làm tiến trình hết bộ nhớ.
- */
-export const MAX_CONCURRENT_PASSWORD_CHECKS = 2;
-
-/** Kiểm tra email/số điện thoại + mật khẩu. */
+/** Kiểm tra email/số điện thoại + mật khẩu, và tự đổi mật khẩu. */
 @Injectable()
 export class CredentialsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly passwordHasher: PasswordHasher,
+    private readonly passwords: PasswordService,
   ) {}
-
-  private readonly passwordChecks = new ConcurrencyLimit(MAX_CONCURRENT_PASSWORD_CHECKS);
 
   /**
    * Trả về người dùng khi đúng, `null` khi sai. Sai email và sai mật khẩu mất thời gian như nhau
@@ -45,8 +34,34 @@ export class CredentialsService {
     );
     // Một chuỗi có thể trùng email của người này và số điện thoại của người khác: không đoán, từ chối.
     const found = rows.length === 1 ? rows[0] : undefined;
-    const storedHash = found?.password_hash?.startsWith(SCRYPT_HASH_PREFIX) ? found.password_hash : undefined;
-    const valid = await this.passwordChecks.run(() => this.passwordHasher.verify(password, storedHash));
-    return valid && found && storedHash ? { userId: found.user_id, organizationId } : null;
+    const valid = await this.passwords.verify(password, found?.password_hash);
+    return valid && found ? { userId: found.user_id, organizationId } : null;
+  }
+
+  /**
+   * Người dùng tự đổi mật khẩu: phải nhập đúng mật khẩu hiện tại. Sai thì báo 400 (không dùng 401,
+   * vì 401 nghĩa là token hỏng và giao diện sẽ đăng xuất).
+   * Token đã cấp vẫn dùng được đến khi hết hạn (không có cơ chế thu hồi token).
+   */
+  async changeOwnPassword(user: AuthUser, currentPassword: string, newPassword: string): Promise<void> {
+    if (currentPassword === newPassword) {
+      throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại.');
+    }
+    const context = { organizationId: user.organizationId, userId: user.id };
+    const login = user.email ?? user.phone;
+    const rows = login
+      ? await this.prisma.withContext(context, (tx) =>
+          tx.$queryRaw<LoginLookupRow[]>`SELECT user_id, password_hash FROM app.login_lookup(${login})`,
+        )
+      : [];
+    const own = rows.find((row) => row.user_id === user.id);
+    if (!(await this.passwords.verify(currentPassword, own?.password_hash))) {
+      throw new BadRequestException('Mật khẩu hiện tại không đúng.');
+    }
+    const hash = await this.passwords.hash(newPassword);
+    // RLS users_update_self: chỉ sửa được dòng của chính mình.
+    await this.prisma.withContext(context, (tx) =>
+      tx.users.update({ where: { id: user.id }, data: { password_hash: hash }, select: { id: true } }),
+    );
   }
 }

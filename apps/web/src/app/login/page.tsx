@@ -15,10 +15,10 @@ export default function LoginPage() {
         <p className="mt-1 mb-6 text-sm text-neutral-600">Dùng email hoặc số điện thoại đã đăng ký.</p>
         <LoginForm />
         <Link
-          href="/occupancy"
+          href="/"
           className="mt-6 block border-t border-hairline pt-4 text-sm text-neutral-600 hover:text-ink"
         >
-          Xem chỗ trống các chi nhánh (không cần đăng nhập) →
+          ← Về trang chủ: xem chỗ trống (không cần đăng nhập)
         </Link>
       </div>
     </main>

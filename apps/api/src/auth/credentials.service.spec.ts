@@ -1,5 +1,7 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { CredentialsService } from './credentials.service';
+import { PasswordService } from './password.service';
+import type { AuthUser } from './auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
 
 const ORG = '00000000-0000-4000-a000-000000000001';
@@ -18,7 +20,7 @@ describe('CredentialsService.verify', () => {
     rows = [];
     queryRaw = jest.fn(() => Promise.resolve(rows));
     withContext = jest.fn((_ctx: unknown, cb: (tx: unknown) => unknown) => cb({ $queryRaw: queryRaw }));
-    service = new CredentialsService({ withContext } as unknown as PrismaService, hasher);
+    service = new CredentialsService({ withContext } as unknown as PrismaService, new PasswordService(hasher));
   });
 
   it('đúng mật khẩu: trả về người dùng và tổ chức, tra cứu qua app.login_lookup() với ngữ cảnh tổ chức', async () => {
@@ -61,5 +63,59 @@ describe('CredentialsService.verify', () => {
     delete process.env.DEFAULT_ORGANIZATION_ID;
     await expect(service.verify('a', 'b')).rejects.toThrow('DEFAULT_ORGANIZATION_ID');
     expect(withContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('CredentialsService.changeOwnPassword', () => {
+  const hasher = new PasswordHasher({ logN: 10 });
+  const user: AuthUser = {
+    id: USER,
+    organizationId: ORG,
+    fullName: 'Nhân viên HCM',
+    email: 'staff.hcm@basement.local',
+    phone: null,
+    memberCode: 'BSM-0003',
+    roles: [],
+  };
+  let rows: Array<{ user_id: string; password_hash: string | null }>;
+  let update: jest.Mock;
+  let withContext: jest.Mock;
+  let service: CredentialsService;
+
+  beforeEach(async () => {
+    rows = [{ user_id: USER, password_hash: await hasher.hash('Mat-khau-cu-123') }];
+    update = jest.fn(() => Promise.resolve({ id: USER }));
+    const tx = { $queryRaw: jest.fn(() => Promise.resolve(rows)), users: { update } };
+    withContext = jest.fn((_ctx: unknown, cb: (t: unknown) => unknown) => cb(tx));
+    service = new CredentialsService({ withContext } as unknown as PrismaService, new PasswordService(hasher));
+  });
+
+  it('đúng mật khẩu hiện tại: lưu hash scrypt mới của chính mình, trong ngữ cảnh RLS của người dùng', async () => {
+    await service.changeOwnPassword(user, 'Mat-khau-cu-123', 'Mat-khau-moi-456');
+
+    expect(withContext).toHaveBeenCalledWith({ organizationId: ORG, userId: USER }, expect.any(Function));
+    const [args] = update.mock.calls[0] as [{ where: { id: string }; data: { password_hash: string } }];
+    expect(args.where).toEqual({ id: USER });
+    expect(await hasher.verify('Mat-khau-moi-456', args.data.password_hash)).toBe(true);
+  });
+
+  it('sai mật khẩu hiện tại: 400, không ghi gì', async () => {
+    await expect(service.changeOwnPassword(user, 'sai-mat-khau', 'Mat-khau-moi-456')).rejects.toThrow(
+      'Mật khẩu hiện tại không đúng.',
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('chuỗi đăng nhập khớp người khác: không dùng hash của người đó', async () => {
+    rows = [{ user_id: '00000000-0000-4000-c000-000000000099', password_hash: rows[0].password_hash }];
+    await expect(service.changeOwnPassword(user, 'Mat-khau-cu-123', 'Mat-khau-moi-456')).rejects.toThrow(
+      'Mật khẩu hiện tại không đúng.',
+    );
+  });
+
+  it('mật khẩu mới trùng mật khẩu cũ: 400', async () => {
+    await expect(service.changeOwnPassword(user, 'Mat-khau-cu-123', 'Mat-khau-cu-123')).rejects.toThrow(
+      'Mật khẩu mới phải khác mật khẩu hiện tại.',
+    );
   });
 });

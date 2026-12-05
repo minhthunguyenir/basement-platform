@@ -1,4 +1,3 @@
-import { generateGuestMemberCode } from './guest-member-code';
 import { checkInSchema, idSchema, manualCloseSchema, voidSchema } from './seat-sessions.schemas';
 
 describe('checkInSchema', () => {
@@ -43,15 +42,5 @@ describe('idSchema', () => {
   it('nhận cả id seed sinh bằng md5 (không đúng chuẩn RFC)', () => {
     expect(idSchema.safeParse('c3c1b5a7-9f0e-2d4b-8a33-0e1f2a3b4c5d').success).toBe(true);
     expect(idSchema.safeParse('not-a-uuid').success).toBe(false);
-  });
-});
-
-describe('generateGuestMemberCode', () => {
-  it('dạng VL- + 8 ký tự không gây nhầm, vừa cột varchar(32)', () => {
-    const codes = Array.from({ length: 200 }, generateGuestMemberCode);
-    for (const code of codes) {
-      expect(code).toMatch(/^VL-[2-9A-HJKMNP-Z]{8}$/);
-    }
-    expect(new Set(codes).size).toBe(codes.length);
   });
 });

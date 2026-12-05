@@ -1,11 +1,9 @@
-import { CurrentUserPanel } from "@/components/features/auth/CurrentUserPanel";
-import { MainNav } from "@/components/layout/MainNav";
+import { redirect } from "next/navigation";
 
+/**
+ * Trang chủ tạm thời là bảng chỗ trống (công khai). Đổi trang chủ thì chỉ sửa đích chuyển hướng ở đây;
+ * đăng nhập xong và logo "Basement" đều trỏ về "/".
+ */
 export default function Home() {
-  return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
-      <MainNav current="/" />
-      <CurrentUserPanel />
-    </main>
-  );
+  redirect("/occupancy");
 }

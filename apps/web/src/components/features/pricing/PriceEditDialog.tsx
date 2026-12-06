@@ -67,7 +67,7 @@ export function PriceEditDialog({
   }
 
   return (
-    <Dialog title={`Sửa giá: ${row.name}`} meta={`/ PUT ${branchCode} price-rules`} onClose={onClose}>
+    <Dialog title={`Sửa giá: ${row.name}`} meta={`[${branchCode}]`} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <p className="text-sm">
           Khung <span className="font-mono">{row.startTime} - {row.endTime}</span>, áp dụng cho{" "}

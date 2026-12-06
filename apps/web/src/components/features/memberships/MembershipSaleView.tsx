@@ -79,7 +79,10 @@ export function MembershipSaleView({ user }: { user: CurrentUser }) {
         </p>
       ) : (
         <div className="flex flex-col">
-          <BranchFolderTabs branches={workplaces.map((b) => ({ code: b.code, name: b.name }))} />
+          <BranchFolderTabs
+            branches={workplaces.map((b) => ({ code: b.code, name: b.name }))}
+            fallbackCode={branch?.code}
+          />
           <form
             onSubmit={search}
             className="flex flex-col gap-3 border border-hairline bg-white p-4 sm:flex-row sm:items-end sm:p-5"
@@ -220,7 +223,7 @@ function SaleForm({
       <CustomerLine customer={customer} />
 
       <div className="flex flex-col gap-2">
-        <p className="font-mono text-xs text-neutral-600">/ 01 Gói của khách</p>
+        <h2 className="text-lg font-bold">1. Gói của khách</h2>
         <MembershipList memberships={memberships.data} emptyText="Khách chưa mua gói nào." />
       </div>
 
@@ -233,7 +236,7 @@ function SaleForm({
         <p className="border-t border-hairline pt-4 text-sm text-neutral-600">Hiện không có gói nào đang bán.</p>
       ) : (
         <div className="flex flex-col gap-4 border-t border-hairline pt-4">
-          <p className="font-mono text-xs text-neutral-600">/ 02 Bán gói mới</p>
+          <h2 className="text-lg font-bold">2. Bán gói mới</h2>
           <fieldset className="flex flex-col gap-2">
             <legend className="pb-1 text-sm font-semibold">Gói</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

@@ -124,14 +124,22 @@ export function CounterView({ user }: { user: CurrentUser }) {
         </p>
       ) : (
         <div className="flex flex-col">
-          <BranchFolderTabs branches={workplaces.map((b) => ({ code: b.code, name: b.name }))} />
-          <CheckInPanel key={branch.id} branchId={branch.id} onCheckOut={setCheckingOut} />
+          <BranchFolderTabs
+            branches={workplaces.map((b) => ({ code: b.code, name: b.name }))}
+            fallbackCode={branch?.code}
+          />
+          <CheckInPanel
+            key={branch.id}
+            branchId={branch.id}
+            branchLabel={`[${String(workplaces.indexOf(branch) + 1).padStart(2, "0")} ${branch.code}] ${branch.name}`}
+            onCheckOut={setCheckingOut}
+          />
         </div>
       )}
 
       {branch && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Panel index="01" title={`Đang ngồi${sessions.data ? ` (${sessions.data.length})` : ""}`}>
+          <Panel index={1} title={`Đang ngồi${sessions.data ? ` (${sessions.data.length})` : ""}`}>
             {sessions.data ? (
               <ActiveSessionList
                 sessions={sessions.data}
@@ -144,7 +152,7 @@ export function CounterView({ user }: { user: CurrentUser }) {
               <Loading />
             )}
           </Panel>
-          <Panel index="02" title={`Chưa thu tiền${unpaid.data?.length ? ` (${unpaid.data.length})` : ""}`}>
+          <Panel index={2} title={`Chưa thu tiền${unpaid.data?.length ? ` (${unpaid.data.length})` : ""}`}>
             {unpaid.data ? (
               <UnpaidInvoiceList invoices={unpaid.data} onOpen={setInvoice} />
             ) : unpaid.isError ? (
@@ -188,12 +196,11 @@ export function CounterView({ user }: { user: CurrentUser }) {
   );
 }
 
-function Panel({ index, title, children }: { index: string; title: string; children: ReactNode }) {
+function Panel({ index, title, children }: { index: number; title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 border border-hairline bg-white p-4 sm:p-5">
-      <h2 className="flex items-baseline gap-2 text-lg font-bold">
-        <span className="font-mono text-xs font-normal text-neutral-600">/ {index}</span>
-        {title}
+      <h2 className="text-lg font-bold">
+        {index}. {title}
       </h2>
       {children}
     </div>

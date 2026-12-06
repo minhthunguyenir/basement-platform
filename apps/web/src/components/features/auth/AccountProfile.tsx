@@ -76,7 +76,7 @@ export function AccountProfile() {
 
       <div className="flex max-w-3xl flex-col gap-6 border border-hairline bg-white p-5 sm:p-6">
         <div className="flex flex-col">
-          <p className="pb-2 font-mono text-xs text-neutral-600">/ 01 Thông tin</p>
+          <h2 className="pb-2 text-lg font-bold">1. Thông tin</h2>
           <dl className="flex flex-col">
             <Row label="Họ tên">{user.fullName ?? <Empty />}</Row>
             <Row label="Email">{user.email ?? <Empty />}</Row>
@@ -96,7 +96,7 @@ export function AccountProfile() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="font-mono text-xs text-neutral-600">/ 02 Vai trò</p>
+          <h2 className="text-lg font-bold">2. Vai trò</h2>
           {user.roles.length === 0 ? (
             <p className="text-sm text-neutral-600">Tài khoản chưa được gán vai trò nào.</p>
           ) : (
@@ -118,7 +118,7 @@ export function AccountProfile() {
 
         {hasAnyRole(user, ["customer"]) && (
           <div className="flex flex-col gap-2">
-            <p className="font-mono text-xs text-neutral-600">/ 03 Gói tháng</p>
+            <h2 className="text-lg font-bold">3. Gói tháng</h2>
             <MyMemberships />
           </div>
         )}

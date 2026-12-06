@@ -65,7 +65,6 @@ export function CloseSessionDialog({
   return (
     <Dialog
       title={kind === "manual" ? `Đóng phiên của ${name}` : `Hủy phiên của ${name}`}
-      meta={kind === "manual" ? "/ manual-close" : "/ void"}
       onClose={onClose}
       className="max-w-md"
     >

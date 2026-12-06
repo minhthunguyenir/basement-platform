@@ -8,14 +8,14 @@ import { FormError } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/api-client";
 import type { Invoice, PaymentMethod } from "@/types/billing";
-import { PAYMENT_METHOD_LABELS, formatDuration, formatTime } from "../billing/format";
+import { PAYMENT_METHOD_LABELS, formatDate, formatDuration, formatTime } from "../billing/format";
 import { formatVnd } from "../branches/format";
 import { SEATING_LABELS } from "../pricing/format";
 
 /**
  * Hóa đơn phiên ngồi sau check-out: số tiền, các đoạn theo khung giờ, và nút xác nhận đã thu tiền.
  * Nhân viên tự đối chiếu tiền mặt / giao dịch chuyển khoản rồi mới bấm. "Để sau" giữ hóa đơn ở danh sách chưa thu.
- * Mã VietQR do phân hệ D (bán hàng) làm sau; ở đây chỉ hiện nội dung chuyển khoản.
+ * Mã VietQR và nội dung chuyển khoản (invoice.transferReference) do phân hệ D (bán hàng) hiển thị sau.
  */
 export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -35,6 +35,9 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
   const session = invoice.seatSession;
   const customer = invoice.customer;
   const coveredByMembership = session?.segments.some((s) => s.isCoveredByMembership) ?? false;
+  // Phiên qua nửa đêm: ghi ngày cho giờ ra và cho từng đoạn, để không lẫn hai ngày.
+  const multiDay = session?.endedAt ? formatDate(session.startedAt) !== formatDate(session.endedAt) : false;
+  const at = (iso: string) => (multiDay ? `${formatDate(iso)} ${formatTime(iso)}` : formatTime(iso));
 
   return (
     <Dialog title={`Hóa đơn ${customer?.fullName ?? customer?.memberCode ?? ""}`} meta={invoice.code} onClose={onClose}>
@@ -44,7 +47,16 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
             <Badge>{SEATING_LABELS[session.seatingType]}</Badge>
             {coveredByMembership && <Badge variant="available">Gói tháng</Badge>}
             <span className="font-mono">
-              {formatTime(session.startedAt)} → {session.endedAt ? formatTime(session.endedAt) : "…"}
+              {multiDay ? (
+                <>
+                  {at(session.startedAt)} → {at(session.endedAt!)}
+                </>
+              ) : (
+                <>
+                  {formatDate(session.startedAt)} · {formatTime(session.startedAt)} →{" "}
+                  {session.endedAt ? formatTime(session.endedAt) : "…"}
+                </>
+              )}
             </span>
             {session.endedAt && <span className="text-neutral-600">({formatDuration(session.startedAt, session.endedAt)})</span>}
           </p>
@@ -55,7 +67,7 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
                   <span>
                     {s.timeSlotName}{" "}
                     <span className="font-mono text-xs text-neutral-600">
-                      {formatTime(s.startedAt)}–{formatTime(s.endedAt)} · {formatVnd(s.pricePerHour)}/giờ
+                      {at(s.startedAt)}–{formatTime(s.endedAt)} · {formatVnd(s.pricePerHour)}/giờ
                     </span>
                   </span>
                   <span className="font-mono">{s.isCoveredByMembership ? "Gói" : formatVnd(s.amount)}</span>
@@ -73,10 +85,6 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
 
       {invoice.status === "unpaid" ? (
         <>
-          <p className="text-sm">
-            Chuyển khoản: nhờ khách ghi nội dung{" "}
-            <span className="font-mono font-semibold">{invoice.transferReference}</span>.
-          </p>
           <FormError message={pay.isError ? pay.error.message : null} />
           <div className="flex flex-wrap justify-end gap-3">
             <Button variant="outline" onClick={onClose} disabled={pay.isPending}>

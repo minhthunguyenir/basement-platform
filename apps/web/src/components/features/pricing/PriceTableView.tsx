@@ -55,7 +55,10 @@ export function PriceTableView({ user }: { user: CurrentUser }) {
         </p>
       ) : (
         <div className="flex flex-col">
-          <BranchFolderTabs branches={visible.map((b) => ({ code: b.code, name: b.name }))} />
+          <BranchFolderTabs
+            branches={visible.map((b) => ({ code: b.code, name: b.name }))}
+            fallbackCode={branch?.code}
+          />
           <div className="flex flex-col gap-4 border border-hairline bg-white p-4 sm:p-5">
             {branch && (
               <p className="text-sm">

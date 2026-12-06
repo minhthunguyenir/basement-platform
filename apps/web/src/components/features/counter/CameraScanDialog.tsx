@@ -64,7 +64,7 @@ export function CameraScanDialog({ onResult, onClose }: { onResult: (code: strin
   }, []);
 
   return (
-    <Dialog title="Quét QR bằng camera" meta="/ member_code" onClose={onClose}>
+    <Dialog title="Quét QR bằng camera" onClose={onClose}>
       <div className="relative aspect-square w-full overflow-hidden border border-hairline bg-ink sm:aspect-video">
         <video ref={videoRef} className="size-full object-cover" muted playsInline />
         {starting && !error && (

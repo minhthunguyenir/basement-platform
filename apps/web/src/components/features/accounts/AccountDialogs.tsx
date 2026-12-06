@@ -128,7 +128,7 @@ export function CreateStaffDialog({
   }
 
   return (
-    <Dialog title="Tạo tài khoản nhân viên" meta="/ POST staff-accounts" onClose={onClose}>
+    <Dialog title="Tạo tài khoản nhân viên" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <BranchSelect branches={branches} value={branchId} onChange={setBranchId} />
@@ -181,7 +181,7 @@ export function GrantRoleDialog({
   });
 
   return (
-    <Dialog title={`Cấp vai trò cho ${account.fullName ?? account.memberCode}`} meta="/ POST roles" onClose={onClose}>
+    <Dialog title={`Cấp vai trò cho ${account.fullName ?? account.memberCode}`} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -226,7 +226,7 @@ export function EditAccountDialog({ account, onClose }: { account: Account; onCl
   }
 
   return (
-    <Dialog title="Sửa tài khoản" meta="/ PATCH accounts" onClose={onClose}>
+    <Dialog title="Sửa tài khoản" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Họ tên" required>
           <Input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={200} />
@@ -271,7 +271,7 @@ export function ResetPasswordDialog({ account, onClose }: { account: Account; on
   }
 
   return (
-    <Dialog title={`Đặt lại mật khẩu: ${account.fullName ?? account.memberCode}`} meta="/ POST reset-password" onClose={onClose}>
+    <Dialog title={`Đặt lại mật khẩu: ${account.fullName ?? account.memberCode}`} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

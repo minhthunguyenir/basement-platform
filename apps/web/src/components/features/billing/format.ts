@@ -3,6 +3,12 @@ import type { PaymentMethod } from "@/types/billing";
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { cash: "Tiền mặt", bank_transfer: "Chuyển khoản" };
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+const dateFormat = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
 const dateTimeFormat = new Intl.DateTimeFormat("vi-VN", {
   day: "2-digit",
   month: "2-digit",
@@ -14,6 +20,11 @@ const dateTimeFormat = new Intl.DateTimeFormat("vi-VN", {
 /** ISO → "14:05" (giờ Việt Nam). */
 export function formatTime(iso: string): string {
   return timeFormat.format(new Date(iso));
+}
+
+/** ISO → "06/12/2026" (ngày theo giờ Việt Nam). */
+export function formatDate(iso: string): string {
+  return dateFormat.format(new Date(iso));
 }
 
 /** ISO → "06/12 14:05" (giờ Việt Nam). */

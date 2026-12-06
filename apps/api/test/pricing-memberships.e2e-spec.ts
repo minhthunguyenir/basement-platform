@@ -185,22 +185,34 @@ describe('Phân hệ C: bảng giá và gói tháng (e2e)', () => {
       await priceTable(CUST).expect(200);
     });
 
-    it('quản lý sửa giá: bảng giá đổi ngay và check-out sau đó tính theo giá mới', async () => {
-      const table: PriceSlot[] = (await priceTable(MANAGER_P1).expect(200)).body;
-      const offSlots = table.filter((s) => s.name === 'Giờ vắng');
-      const updated: PriceSlot[] = (
-        await api()
-          .put(`/branches/${BRANCH_P1}/price-rules`)
-          .set(as(MANAGER_P1))
-          .send({ prices: offSlots.map((s) => ({ timeSlotId: s.timeSlotId, seatingType: 'laptop', pricePerHour: 8000 })) })
-          .expect(200)
-      ).body;
-      for (const slot of updated) {
-        expect(slot.prices.laptop).toBe(slot.name === 'Giờ vắng' ? 8000 : 9000);
-        expect(slot.prices.no_laptop).toBe(slot.name === 'Giờ vắng' ? 4000 : 5000);
-      }
+    const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
+    const STANDARD_TABLE = [
+      { name: 'Giờ vắng', startTime: '00:00', endTime: '16:00', days: ALL_DAYS, prices: { laptop: 7000, no_laptop: 4000 } },
+      { name: 'Giờ đông', startTime: '16:00', endTime: '24:00', days: ALL_DAYS, prices: { laptop: 9000, no_laptop: 5000 } },
+    ];
+    const putTable = (userId: string, slots: object[], branchId = BRANCH_P1) =>
+      api().put(`/branches/${branchId}/price-table`).set(as(userId)).send({ slots });
 
-      // Phiên 10:00–11:00 (giờ vắng), có laptop: 8.000đ.
+    it('quản lý thay cả bảng giá: khung cũ xóa mềm, check-out sau đó tính theo bảng mới', async () => {
+      const before: PriceSlot[] = (await priceTable(MANAGER_P1).expect(200)).body;
+      const updated: PriceSlot[] = (
+        await putTable(MANAGER_P1, [
+          { name: 'Ngày thường', startTime: '00:00', endTime: '24:00', days: [1, 2, 3, 4, 5], prices: { laptop: 8000, no_laptop: 4500 } },
+          { name: 'Cuối tuần', startTime: '00:00', endTime: '24:00', days: [6, 7], prices: { laptop: 10000, no_laptop: 6000 } },
+        ]).expect(200)
+      ).body;
+      expect(updated).toHaveLength(7);
+      expect(updated[0]).toMatchObject({ name: 'Ngày thường', dayOfWeek: 1, startTime: '00:00', endTime: '24:00', prices: { laptop: 8000, no_laptop: 4500 } });
+      expect(updated[6]).toMatchObject({ name: 'Cuối tuần', dayOfWeek: 7, prices: { laptop: 10000, no_laptop: 6000 } });
+      expect((await priceTable(STAFF_P1)).body).toEqual(updated);
+
+      const old = await db.query(
+        'SELECT count(*)::int AS n FROM time_slots WHERE id = ANY($1) AND deleted_at IS NOT NULL',
+        [before.map((s) => s.timeSlotId)],
+      );
+      expect(old.rows[0].n).toBe(before.length);
+
+      // Thứ Ba 01/12/2026 10:00–11:00, có laptop: 8.000đ.
       const opened = (
         await api()
           .post(`/branches/${BRANCH_P1}/seat-sessions`)
@@ -212,52 +224,45 @@ describe('Phân hệ C: bảng giá và gói tháng (e2e)', () => {
       const closed = await api()
         .post(`/seat-sessions/${opened.id}/manual-close`)
         .set(as(STAFF_P1))
-        .send({ reason: 'Test giá mới', endedAt: '2026-12-01T11:00:00+07:00' })
+        .send({ reason: 'Test bảng giá mới', endedAt: '2026-12-01T11:00:00+07:00' })
         .expect(200);
       expect(closed.body.invoice.seatAmount).toBe(8000);
+
+      // Thay lại lần nữa vẫn được (đoạn phiên vừa tính trỏ tới khung đã xóa mềm).
+      await putTable(MANAGER_P1, STANDARD_TABLE).expect(200);
+      expect((await priceTable(MANAGER_P1)).body).toHaveLength(14);
     });
 
-    it('khung giờ chưa có đơn giá thì tạo mới', async () => {
-      const slot: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
-      await db.query(`DELETE FROM price_rules WHERE time_slot_id = $1 AND seating_type = 'no_laptop'`, [slot.timeSlotId]);
-      expect((await priceTable(MANAGER_P1)).body[0].prices.no_laptop).toBeNull();
-
-      const updated: PriceSlot[] = (
-        await api()
-          .put(`/branches/${BRANCH_P1}/price-rules`)
-          .set(as(MANAGER_P1))
-          .send({ prices: [{ timeSlotId: slot.timeSlotId, seatingType: 'no_laptop', pricePerHour: 4500 }] })
-          .expect(200)
-      ).body;
-      expect(updated[0].prices).toEqual({ laptop: 7000, no_laptop: 4500 });
+    it('quản lý tạo bảng giá cho chi nhánh chưa có khung giờ nào', async () => {
+      await db.query('DELETE FROM price_rules WHERE branch_id = $1', [BRANCH_P1]);
+      await db.query('DELETE FROM time_slots WHERE branch_id = $1', [BRANCH_P1]);
+      expect((await priceTable(MANAGER_P1)).body).toEqual([]);
+      expect((await putTable(MANAGER_P1, STANDARD_TABLE).expect(200)).body).toHaveLength(14);
     });
 
-    it('từ chối dữ liệu sai và khung giờ của chi nhánh khác', async () => {
-      const own: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
-      const other: PriceSlot = (await priceTable(MANAGER_P2, BRANCH_P2)).body[0];
-      const put = (prices: object[]) =>
-        api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(MANAGER_P1)).send({ prices });
+    it('từ chối bảng hở giờ / chồng giờ / dữ liệu sai; bảng cũ giữ nguyên', async () => {
+      const gap = await putTable(MANAGER_P1, [{ ...STANDARD_TABLE[0] }, { ...STANDARD_TABLE[1], endTime: '23:00' }]).expect(400);
+      expect(gap.body.message).toBe('Bảng giá phải phủ kín 00:00–24:00 mỗi ngày. Mọi ngày: còn hở 23:00–24:00.');
+      const overlap = await putTable(MANAGER_P1, [{ ...STANDARD_TABLE[0], endTime: '17:00' }, STANDARD_TABLE[1]]).expect(400);
+      expect(overlap.body.message).toContain('"Giờ vắng" và "Giờ đông" chồng nhau 16:00–17:00');
+      await putTable(MANAGER_P1, [{ ...STANDARD_TABLE[0], prices: { laptop: -1, no_laptop: 0 } }, STANDARD_TABLE[1]]).expect(400);
+      await putTable(MANAGER_P1, []).expect(400);
 
-      await put([{ timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: -1 }]).expect(400);
-      await put([
-        { timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: 1000 },
-        { timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: 2000 },
-      ]).expect(400);
-      await put([{ timeSlotId: other.timeSlotId, seatingType: 'laptop', pricePerHour: 1000 }]).expect(404);
-      expect((await priceTable(MANAGER_P2, BRANCH_P2)).body[0].prices.laptop).toBe(7000);
+      const table: PriceSlot[] = (await priceTable(MANAGER_P1)).body;
+      expect(table).toHaveLength(14);
+      expect(table[0].prices).toEqual({ laptop: 7000, no_laptop: 4000 });
     });
 
-    it('phân quyền sửa giá: nhân viên, khách, quản lý chi nhánh khác bị chặn; tổ chức khác không thấy', async () => {
-      const slot: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
-      const body = { prices: [{ timeSlotId: slot.timeSlotId, seatingType: 'laptop', pricePerHour: 1 }] };
+    it('phân quyền thay bảng giá: nhân viên, khách, quản lý chi nhánh khác bị chặn; tổ chức khác không thấy', async () => {
       for (const userId of [STAFF_P1, CUST, MANAGER_P2]) {
-        await api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(userId)).send(body).expect(403);
+        await putTable(userId, STANDARD_TABLE).expect(403);
       }
       // Chủ chuỗi tổ chức khác: guard cho qua (toàn chuỗi), RLS không thấy chi nhánh.
-      await api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(OWNER_Q)).send(body).expect(404);
+      await putTable(OWNER_Q, STANDARD_TABLE).expect(404);
       await priceTable(OWNER_Q).expect(404);
-      await api().put(`/branches/${BRANCH_P1}/price-rules`).send(body).expect(401);
-      expect((await priceTable(MANAGER_P1)).body[0].prices.laptop).toBe(7000);
+      await api().put(`/branches/${BRANCH_P1}/price-table`).send({ slots: STANDARD_TABLE }).expect(401);
+      const rows = await db.query('SELECT count(*)::int AS n FROM time_slots WHERE branch_id = $1', [BRANCH_P1]);
+      expect(rows.rows[0].n).toBe(14);
     });
   });
 

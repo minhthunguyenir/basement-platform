@@ -1,10 +1,10 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { RlsContextService } from '../auth/rls-context.service';
 import type { AuthUser } from '../auth/auth.types';
-import { isUniqueViolation } from '../common/prisma-errors';
 import { formatSecondOfDay } from './pricing.engine';
-import type { UpdatePricesDto } from './price-table.schemas';
+import { coverageProblems } from './price-table.coverage';
+import type { ReplacePriceTableDto } from './price-table.schemas';
 
 type Tx = Prisma.TransactionClient;
 
@@ -24,9 +24,9 @@ export interface PriceTableSlot {
 /**
  * C. Bảng giá của chi nhánh: khung giờ (time_slots) × hình thức ngồi (price_rules).
  * Xem: mọi người đã đăng nhập (bảng giá công khai trong tổ chức theo RLS).
- * Sửa đơn giá: quản lý chi nhánh đó hoặc chủ chuỗi (guard API + RLS app.can_manage_branch).
- * Đổi giá có hiệu lực ngay cho mọi lần check-out sau đó; hóa đơn đã lập giữ giá cũ (đã chụp vào các đoạn).
- * Khung giờ chưa sửa được qua API (ngoài phạm vi Sprint 3).
+ * Sửa (thay cả bảng): quản lý chi nhánh đó hoặc chủ chuỗi (guard API + RLS app.can_manage_branch).
+ * Bảng mới có hiệu lực ngay cho mọi lần check-out sau đó, kể cả khách đang ngồi; hóa đơn đã lập giữ giá cũ
+ * (đã chụp vào các đoạn).
  */
 @Injectable()
 export class PriceTableService {
@@ -39,46 +39,42 @@ export class PriceTableService {
     });
   }
 
-  updatePrices(user: AuthUser, branchId: string, dto: UpdatePricesDto): Promise<PriceTableSlot[]> {
+  /**
+   * Thay cả bảng giá: xóa mềm mọi khung giờ và đơn giá đang dùng, rồi tạo lại theo bảng gửi lên.
+   * Bảng phải phủ kín 00:00–24:00 từng ngày. Các đoạn phiên đã tính tiền vẫn trỏ tới khung cũ (đã xóa mềm).
+   * Khóa theo chi nhánh để hai người lưu cùng lúc thì người sau ghi đè người trước, không lỗi chồng giờ.
+   */
+  replaceTable(user: AuthUser, branchId: string, dto: ReplacePriceTableDto): Promise<PriceTableSlot[]> {
+    const problems = coverageProblems(dto.slots);
+    if (problems.length > 0) {
+      throw new BadRequestException(`Bảng giá phải phủ kín 00:00–24:00 mỗi ngày. ${problems.join('; ')}.`);
+    }
+
     return this.rls.run(async (tx) => {
       await this.assertBranchExists(tx, branchId);
-      const slotIds = [...new Set(dto.prices.map((p) => p.timeSlotId))];
-      const slots = await tx.time_slots.findMany({
-        where: { id: { in: slotIds }, branch_id: branchId, deleted_at: null },
-        select: { id: true },
-      });
-      if (slots.length !== slotIds.length) {
-        throw new NotFoundException('Có khung giờ không thuộc chi nhánh này hoặc đã bị xóa.');
-      }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`price-table:${branchId}`}, 0))`;
 
-      for (const price of dto.prices) {
-        const existing = await tx.price_rules.findFirst({
-          where: { time_slot_id: price.timeSlotId, seating_type: price.seatingType, deleted_at: null },
-          select: { id: true, price_per_hour: true },
-        });
-        const amount = BigInt(price.pricePerHour);
-        if (existing) {
-          if (existing.price_per_hour !== amount) {
-            await tx.price_rules.update({ where: { id: existing.id }, data: { price_per_hour: amount } });
-          }
-          continue;
-        }
-        try {
-          await tx.price_rules.create({
-            data: {
+      const now = new Date();
+      await tx.price_rules.updateMany({ where: { branch_id: branchId, deleted_at: null }, data: { deleted_at: now } });
+      await tx.time_slots.updateMany({ where: { branch_id: branchId, deleted_at: null }, data: { deleted_at: now } });
+
+      for (const row of dto.slots) {
+        for (const day of row.days) {
+          // SQL thô vì Prisma đọc/ghi cột time qua Date, không biểu diễn được 24:00.
+          const [slot] = await tx.$queryRaw<{ id: string }[]>`
+            INSERT INTO time_slots (organization_id, branch_id, name, day_of_week, start_time, end_time)
+            VALUES (${user.organizationId}::uuid, ${branchId}::uuid, ${row.name}, ${day}::smallint,
+                    ${row.startTime}::time, ${row.endTime}::time)
+            RETURNING id`;
+          await tx.price_rules.createMany({
+            data: (['laptop', 'no_laptop'] as const).map((seating) => ({
               organization_id: user.organizationId,
               branch_id: branchId,
-              time_slot_id: price.timeSlotId,
-              seating_type: price.seatingType,
-              price_per_hour: amount,
-            },
+              time_slot_id: slot.id,
+              seating_type: seating,
+              price_per_hour: BigInt(row.prices[seating]),
+            })),
           });
-        } catch (error) {
-          // uq_price_rules: người khác vừa đặt giá cho cùng khung giờ × hình thức ngồi.
-          if (isUniqueViolation(error)) {
-            throw new ConflictException('Bảng giá vừa được người khác sửa. Tải lại rồi thử lại.');
-          }
-          throw error;
         }
       }
       return this.loadTable(tx, branchId);

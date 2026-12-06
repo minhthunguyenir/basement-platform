@@ -3,7 +3,7 @@ import type { PriceTableSlot, SeatingType } from "@/types/pricing";
 export const SEATING_LABELS: Record<SeatingType, string> = { laptop: "Có laptop", no_laptop: "Không laptop" };
 
 /** 1 = thứ Hai … 7 = Chủ nhật (ISO, giống API). */
-const DAY_SHORT: Record<number, string> = { 1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7", 7: "CN" };
+export const DAY_SHORT: Record<number, string> = { 1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7", 7: "CN" };
 
 /** [1..7] → "T2 – CN"; [1, 3, 5] → "T2, T4, T6"; [6, 7] → "T7 – CN". */
 export function formatDays(days: number[]): string {

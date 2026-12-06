@@ -15,6 +15,7 @@ const branchProperties = {
   openingHours: {
     type: 'object',
     nullable: true,
+    description: 'Mở 24/24: { "open": "00:00", "close": "24:00" }',
     properties: { open: { type: 'string', example: '07:00' }, close: { type: 'string', example: '23:00' } },
   },
   lateFeePerDay: { type: 'integer', minimum: 0, example: 5000, description: 'VND' },

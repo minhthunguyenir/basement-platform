@@ -188,7 +188,7 @@ export function timeToSecond(value: string): number {
   return total;
 }
 
-const DAY_NAMES: Record<number, string> = {
+export const DAY_NAMES: Record<number, string> = {
   1: 'thứ Hai',
   2: 'thứ Ba',
   3: 'thứ Tư',

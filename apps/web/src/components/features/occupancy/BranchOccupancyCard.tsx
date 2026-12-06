@@ -20,14 +20,19 @@ export function BranchOccupancyCard({ branch, index }: { branch: BranchOccupancy
           </span>
           <h2 className="text-lg font-bold">{branch.branchName}</h2>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-concrete px-3 py-1 text-xs font-semibold">
-          <span aria-hidden className={cn("size-2 rounded-full", full ? "bg-occupied" : "bg-available")} />
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold",
+            full ? "border-signal bg-signal/10 text-signal" : "border-hairline bg-concrete",
+          )}
+        >
+          <span aria-hidden className={cn("size-2 rounded-full", full ? "bg-signal" : "bg-available")} />
           {full ? "Hết chỗ" : "Còn chỗ"}
         </span>
       </header>
 
       <p className="flex items-baseline gap-2">
-        <span className={cn("font-mono text-5xl font-bold", full && "text-occupied")}>{free}</span>
+        <span className={cn("font-mono text-5xl font-bold", full && "text-signal")}>{free}</span>
         <span className="text-sm text-neutral-600">chỗ trống</span>
       </p>
 

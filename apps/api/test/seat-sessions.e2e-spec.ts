@@ -21,6 +21,7 @@ import { configureApp } from '../src/app.setup';
 import { ORGANIZATION_CLAIM } from '../src/auth/auth.types';
 import { OccupancyService } from '../src/occupancy/occupancy.service';
 import type { PublicOccupancy } from '../src/occupancy/occupancy.types';
+import { deletePricing, deleteSessionsAndBilling, insertStandardPricing } from './billing-fixtures';
 
 const ORG_T = '00000000-0000-4000-a000-0000000000e1';
 const ORG_U = '00000000-0000-4000-a000-0000000000e2';
@@ -51,7 +52,8 @@ function assertLocalDatabase(url: string | undefined): string {
 }
 
 async function removeTestData(db: Client) {
-  await db.query('DELETE FROM seat_sessions WHERE organization_id = ANY($1)', [TEST_ORGS]);
+  await deleteSessionsAndBilling(db, TEST_ORGS);
+  await deletePricing(db, TEST_ORGS);
   await db.query('DELETE FROM user_roles WHERE organization_id = ANY($1)', [TEST_ORGS]);
   await db.query('DELETE FROM users WHERE organization_id = ANY($1)', [TEST_ORGS]);
   await db.query('DELETE FROM branches WHERE organization_id = ANY($1)', [TEST_ORGS]);
@@ -102,6 +104,8 @@ async function insertTestData(db: Client) {
        ($1, $10, NULL, 'owner'), ($1, $11, $6, 'branch_manager'), ($2, $12, NULL, 'owner')`,
     [ORG_T, ORG_U, STAFF_T1, STAFF_T2, STAFF_U, BRANCH_T1, BRANCH_T2, BRANCH_U1, CUST_A, OWNER_T, MANAGER_T1, OWNER_U],
   );
+  // Check-out lập hóa đơn nên chi nhánh cần bảng giá (chi tiết tính tiền: seat-billing.e2e-spec.ts).
+  await insertStandardPricing(db, [BRANCH_T1, BRANCH_T2, BRANCH_U1]);
 }
 
 /** Chờ sự kiện `occupancy` thỏa điều kiện. */
@@ -165,7 +169,7 @@ describe('Phân hệ B: check-in/check-out và số chỗ trống (e2e)', () => 
   });
 
   beforeEach(async () => {
-    await db.query('DELETE FROM seat_sessions WHERE organization_id = ANY($1)', [TEST_ORGS]);
+    await deleteSessionsAndBilling(db, TEST_ORGS);
     await db.query('DELETE FROM users WHERE organization_id = ANY($1) AND is_guest', [TEST_ORGS]);
     // Vừa xóa thẳng trong DB (không qua API): đồng bộ lại bộ đệm.
     await app.get(OccupancyService).publishChange(ORG_T);
@@ -199,7 +203,7 @@ describe('Phân hệ B: check-in/check-out và số chỗ trống (e2e)', () => 
     expect(active.body.map((s: { id: string }) => s.id)).toEqual([opened.body.id]);
 
     const closed = await api().post(`/seat-sessions/${opened.body.id}/check-out`).set(as(STAFF_T1)).expect(200);
-    expect(closed.body).toMatchObject({ status: 'closed', closeType: 'normal' });
+    expect(closed.body).toMatchObject({ status: 'closed', closeType: 'normal', invoice: { status: 'unpaid' } });
     expect(closed.body.endedAt).toBe(closed.body.closedAt);
     expect(t1((await api().get('/occupancy')).body).freeSeats).toBe(2);
 

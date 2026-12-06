@@ -18,12 +18,23 @@ export function useSelectedBranchCode(): string | null {
  * Thanh chọn chi nhánh dạng Folder Tabs xếp lớp (FRONTEND_RULES mục 2–3). Tab đang chọn được lưu ở
  * tham số URL `?branch=`, nên tải lại trang hoặc gửi đường dẫn cho người khác vẫn giữ chi nhánh.
  * Component dùng useSearchParams: trang phải bọc nó trong <Suspense>.
+ *
+ * `fallbackCode`: trang luôn làm việc trên một chi nhánh (không có tab "Tất cả") và tự lấy chi nhánh này khi URL
+ * chưa có `?branch=`, thì tab đó được tô như đang chọn.
  */
-export function BranchFolderTabs({ branches, allLabel }: { branches: BranchTab[]; allLabel?: string }) {
+export function BranchFolderTabs({
+  branches,
+  allLabel,
+  fallbackCode,
+}: {
+  branches: BranchTab[];
+  allLabel?: string;
+  fallbackCode?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const selected = useSelectedBranchCode();
+  const selected = useSelectedBranchCode() ?? fallbackCode ?? null;
 
   function select(code: string | null) {
     const params = new URLSearchParams(searchParams.toString());

@@ -40,7 +40,18 @@ const SECTIONS: NavSection[] = [
   {
     code: "B",
     title: "Chỗ trống",
-    items: [{ href: "/occupancy", label: "Chỗ trống các chi nhánh" }],
+    items: [
+      { href: "/occupancy", label: "Chỗ trống các chi nhánh" },
+      { href: "/counter", label: "Quầy check-in", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+    ],
+  },
+  {
+    code: "C",
+    title: "Giá & gói tháng",
+    items: [
+      { href: "/pricing", label: "Bảng giá", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+      { href: "/counter/memberships", label: "Bán gói tháng", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+    ],
   },
   {
     code: "E",
@@ -52,8 +63,13 @@ const SECTIONS: NavSection[] = [
   },
 ];
 
-function isActive(pathname: string, href: string) {
+function matches(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Mục khớp đường dẫn dài nhất (vd. /counter/customers thắng /counter), để chỉ một mục được đánh dấu. */
+function activeHref(pathname: string, hrefs: string[]): string | undefined {
+  return hrefs.filter((href) => matches(pathname, href)).sort((a, b) => b.length - a.length)[0];
 }
 
 /** Danh sách điều hướng trong sidebar trái (và ngăn kéo trên mobile). Mục hiện theo vai trò người đang đăng nhập. */
@@ -66,6 +82,10 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string; onNavig
     ...section,
     items: section.items.filter((item) => !item.show || item.show(ctx)),
   })).filter((section) => section.items.length > 0);
+  const current = activeHref(
+    pathname,
+    sections.flatMap((section) => section.items.map((item) => item.href)),
+  );
 
   return (
     <nav aria-label="Điều hướng chính" className="flex flex-col gap-5 p-4">
@@ -76,7 +96,7 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string; onNavig
           </p>
           <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {
-              const active = isActive(pathname, item.href);
+              const active = item.href === current;
               return (
                 <li key={item.href}>
                   <Link

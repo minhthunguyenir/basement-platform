@@ -1,6 +1,8 @@
 -- seed.sql — Dữ liệu mẫu cho môi trường DEV/STAGING. KHÔNG chạy trên production.
 -- Chạy bằng: pnpm --filter @basement/api db:seed   (dùng DIRECT_URL: owner/superuser, vượt RLS khi nạp)
 -- Chạy lại nhiều lần được: mọi id cố định và INSERT ... ON CONFLICT (id) DO NOTHING.
+-- Khi đổi dữ liệu mẫu (vd. bảng giá), thêm câu UPDATE chỉ sửa dòng còn giữ giá trị mẫu cũ, để chạy lại seed
+-- không ghi đè dữ liệu quản lý đã sửa.
 -- Sau khi seed, đặt DEFAULT_ORGANIZATION_ID=00000000-0000-4000-a000-000000000001
 --
 -- Mật khẩu: password_hash là placeholder bắt đầu bằng '!' (không phải hash hợp lệ), nên sau khi seed
@@ -18,12 +20,17 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO branches (id, organization_id, code, name, address, capacity, opening_hours, late_fee_per_day, default_deposit_amount) VALUES
     ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-000000000001', 'HCM', 'Basement TP.HCM', 'TP. Hồ Chí Minh', 40,
-     '{"open": "07:00", "close": "23:00"}', 5000, 100000),
+     '{"open": "00:00", "close": "24:00"}', 5000, 100000),
     ('00000000-0000-4000-b000-000000000002', '00000000-0000-4000-a000-000000000001', 'DAD', 'Basement Đà Nẵng', 'Đà Nẵng', 30,
-     '{"open": "07:00", "close": "23:00"}', 5000, 100000),
+     '{"open": "00:00", "close": "24:00"}', 5000, 100000),
     ('00000000-0000-4000-b000-000000000003', '00000000-0000-4000-a000-000000000001', 'VCA', 'Basement Cần Thơ', 'Cần Thơ', 25,
-     '{"open": "07:00", "close": "23:00"}', 5000, 100000)
+     '{"open": "00:00", "close": "24:00"}', 5000, 100000)
 ON CONFLICT (id) DO NOTHING;
+
+-- Chuyển dữ liệu mẫu cũ (mở 07:00–23:00) sang mở 24/24; chi nhánh đã đổi giờ mở cửa thì giữ nguyên.
+UPDATE branches SET opening_hours = '{"open": "00:00", "close": "24:00"}'
+WHERE id IN ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-b000-000000000002', '00000000-0000-4000-b000-000000000003')
+  AND opening_hours = '{"open": "07:00", "close": "23:00"}'::jsonb;
 
 -- ---------------------------------------------------------------- Người dùng và vai trò
 INSERT INTO users (id, organization_id, full_name, phone, email, password_hash, member_code, is_guest) VALUES
@@ -50,17 +57,31 @@ INSERT INTO user_roles (id, organization_id, user_id, branch_id, role) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------- Khung giờ và bảng giá
--- 2 khung mỗi ngày (vắng 07:00–17:00, đông 17:00–23:00) × 7 ngày × 3 chi nhánh.
+-- Mở 24/24: 2 khung mỗi ngày (vắng 00:00–16:00, đông 16:00–24:00) × 7 ngày × 3 chi nhánh.
+-- Ngày theo ISO: 1 = thứ Hai … 7 = Chủ nhật. Giờ theo giờ Việt Nam (+07:00).
 INSERT INTO time_slots (id, organization_id, branch_id, name, day_of_week, start_time, end_time)
 SELECT md5(format('seed:slot:%s:%s:%s', b.code, d, s.key))::uuid, b.organization_id, b.id, s.name, d, s.start_time, s.end_time
 FROM branches b
 CROSS JOIN generate_series(1, 7) AS d
-CROSS JOIN (VALUES ('off', 'Giờ vắng', time '07:00', time '17:00'),
-                   ('peak', 'Giờ đông', time '17:00', time '23:00')) AS s(key, name, start_time, end_time)
+CROSS JOIN (VALUES ('off', 'Giờ vắng', time '00:00', time '16:00'),
+                   ('peak', 'Giờ đông', time '16:00', time '24:00')) AS s(key, name, start_time, end_time)
 WHERE b.organization_id = '00000000-0000-4000-a000-000000000001' AND b.code IN ('HCM', 'DAD', 'VCA')
 ON CONFLICT (id) DO NOTHING;
 
--- Đơn giá theo giờ (VND): vắng 10.000/15.000, đông 15.000/20.000 (không laptop/laptop).
+-- Chuyển khung giờ mẫu cũ (vắng 07–17, đông 17–23) sang khung mới; khung đã được quản lý sửa thì giữ nguyên.
+-- Hai câu riêng, khung vắng trước: ràng buộc không chồng giờ (ex_time_slots_no_overlap) kiểm tra từng dòng.
+UPDATE time_slots SET start_time = '00:00', end_time = '16:00'
+WHERE id IN (SELECT md5(format('seed:slot:%s:%s:off', b.code, d))::uuid
+             FROM branches b CROSS JOIN generate_series(1, 7) AS d
+             WHERE b.organization_id = '00000000-0000-4000-a000-000000000001')
+  AND start_time = '07:00' AND end_time = '17:00';
+UPDATE time_slots SET start_time = '16:00', end_time = '24:00'
+WHERE id IN (SELECT md5(format('seed:slot:%s:%s:peak', b.code, d))::uuid
+             FROM branches b CROSS JOIN generate_series(1, 7) AS d
+             WHERE b.organization_id = '00000000-0000-4000-a000-000000000001')
+  AND start_time = '17:00' AND end_time = '23:00';
+
+-- Đơn giá theo giờ (VND): vắng 4.000/7.000, đông 5.000/9.000 (không laptop/laptop).
 INSERT INTO price_rules (id, organization_id, branch_id, time_slot_id, seating_type, price_per_hour)
 SELECT md5(format('seed:price:%s:%s', t.id, p.seating))::uuid, t.organization_id, t.branch_id, t.id, p.seating::seating_type,
        CASE s.key WHEN 'off' THEN p.off_price ELSE p.peak_price END
@@ -68,14 +89,34 @@ FROM branches b
 CROSS JOIN generate_series(1, 7) AS d
 CROSS JOIN (VALUES ('off'), ('peak')) AS s(key)
 JOIN time_slots t ON t.id = md5(format('seed:slot:%s:%s:%s', b.code, d, s.key))::uuid   -- chỉ khung giờ do seed tạo
-CROSS JOIN (VALUES ('no_laptop', 10000, 15000), ('laptop', 15000, 20000)) AS p(seating, off_price, peak_price)
+CROSS JOIN (VALUES ('no_laptop', 4000, 5000), ('laptop', 7000, 9000)) AS p(seating, off_price, peak_price)
 WHERE b.organization_id = '00000000-0000-4000-a000-000000000001'
 ON CONFLICT (id) DO NOTHING;
 
+-- Chuyển đơn giá mẫu cũ sang giá mới; giá đã được quản lý sửa thì giữ nguyên.
+UPDATE price_rules r
+SET price_per_hour = CASE (r.seating_type, r.price_per_hour)
+                         WHEN ('no_laptop'::seating_type, 10000::bigint) THEN 4000
+                         WHEN ('no_laptop'::seating_type, 15000::bigint) THEN 5000
+                         WHEN ('laptop'::seating_type, 15000::bigint) THEN 7000
+                         WHEN ('laptop'::seating_type, 20000::bigint) THEN 9000
+                     END
+FROM time_slots t
+WHERE t.id = r.time_slot_id
+  AND r.id = md5(format('seed:price:%s:%s', t.id, r.seating_type))::uuid
+  AND t.organization_id = '00000000-0000-4000-a000-000000000001'
+  AND ((r.seating_type = 'no_laptop' AND r.price_per_hour IN (10000, 15000))
+       OR (r.seating_type = 'laptop' AND r.price_per_hour IN (15000, 20000)));
+
+-- Một gói duy nhất, dùng cho cả có và không laptop. Cột seating_type bắt buộc nên ghi 'laptop',
+-- nhưng bộ tính giá không xét cột này.
 INSERT INTO membership_plans (id, organization_id, name, seating_type, duration_days, price) VALUES
-    (md5('seed:plan:no_laptop')::uuid, '00000000-0000-4000-a000-000000000001', 'Gói tháng không laptop', 'no_laptop', 30, 900000),
-    (md5('seed:plan:laptop')::uuid,    '00000000-0000-4000-a000-000000000001', 'Gói tháng laptop',       'laptop',    30, 1200000)
+    (md5('seed:plan:monthly')::uuid, '00000000-0000-4000-a000-000000000001', 'Gói tháng', 'laptop', 30, 500000)
 ON CONFLICT (id) DO NOTHING;
+
+-- Hai gói mẫu cũ (theo hình thức ngồi) ngừng bán: xóa mềm.
+UPDATE membership_plans SET deleted_at = now()
+WHERE id IN (md5('seed:plan:no_laptop')::uuid, md5('seed:plan:laptop')::uuid) AND deleted_at IS NULL;
 
 -- ---------------------------------------------------------------- Canteen
 INSERT INTO products (id, organization_id, name, category, default_price) VALUES

@@ -70,7 +70,6 @@ export function BranchFormDialog({ branch, onClose }: { branch?: Branch; onClose
   return (
     <Dialog
       title={branch ? `Sửa chi nhánh ${branch.code}` : "Thêm chi nhánh"}
-      meta={branch ? "/ PATCH branches" : "/ POST branches"}
       onClose={onClose}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">

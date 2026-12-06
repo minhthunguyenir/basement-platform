@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken } from "@/lib/auth-token";
-import { isOwner, ROLE_LABELS } from "@/lib/roles";
+import { hasAnyRole, isOwner, ROLE_LABELS } from "@/lib/roles";
+import { MyMemberships } from "../memberships/MyMemberships";
+import { MemberQrCode } from "./MemberQrCode";
 import { useRequiredUser } from "./useCurrentUser";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -74,13 +76,16 @@ export function AccountProfile() {
 
       <div className="flex max-w-3xl flex-col gap-6 border border-hairline bg-white p-5 sm:p-6">
         <div className="flex flex-col">
-          <p className="pb-2 font-mono text-xs text-neutral-600">/ 01 Thông tin</p>
+          <h2 className="pb-2 text-lg font-bold">1. Thông tin</h2>
           <dl className="flex flex-col">
             <Row label="Họ tên">{user.fullName ?? <Empty />}</Row>
             <Row label="Email">{user.email ?? <Empty />}</Row>
             <Row label="Số điện thoại">{user.phone ? <span className="font-mono">{user.phone}</span> : <Empty />}</Row>
             <Row label="Mã thành viên">
-              <span className="font-mono font-semibold">{user.memberCode}</span>
+              <div className="flex flex-col gap-2">
+                <MemberQrCode memberCode={user.memberCode} />
+                <span className="text-xs text-neutral-600">Đưa mã này cho quầy quét khi vào và khi về.</span>
+              </div>
             </Row>
           </dl>
           {!isOwner(user) && (
@@ -91,7 +96,7 @@ export function AccountProfile() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="font-mono text-xs text-neutral-600">/ 02 Vai trò</p>
+          <h2 className="text-lg font-bold">2. Vai trò</h2>
           {user.roles.length === 0 ? (
             <p className="text-sm text-neutral-600">Tài khoản chưa được gán vai trò nào.</p>
           ) : (
@@ -110,6 +115,13 @@ export function AccountProfile() {
             </ul>
           )}
         </div>
+
+        {hasAnyRole(user, ["customer"]) && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-lg font-bold">3. Gói tháng</h2>
+            <MyMemberships />
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-3 border-t border-hairline pt-5">
           <Link

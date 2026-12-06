@@ -1,8 +1,8 @@
-import type { InputHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** Ô nhập liệu viền mảnh, bo nhẹ. Viết theo API của shadcn/ui, chưa sinh bằng shadcn CLI. */
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+/** Ô nhập liệu viền mảnh, bo nhẹ. Viết theo API của shadcn/ui, chưa sinh bằng shadcn CLI. Nhận `ref` (React 19). */
+export function Input({ className, ...props }: ComponentProps<"input">) {
   return (
     <input
       className={cn(

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 interface DialogProps {
   title: string;
-  /** Nhãn kỹ thuật góc phải tiêu đề (JetBrains Mono), ví dụ `/ POST branches`. */
+  /** Mã ngắn góc phải tiêu đề (JetBrains Mono), ví dụ mã hóa đơn hoặc `[01 HCM]`. Không ghi đường dẫn API. */
   meta?: string;
   onClose: () => void;
   children: ReactNode;

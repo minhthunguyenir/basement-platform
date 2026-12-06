@@ -7,20 +7,13 @@ import { Field, FormError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
+import { toCustomerLookup, type CustomerLookup } from "@/lib/customer-lookup";
 import { suggestPassword } from "@/lib/password";
 import type { Customer, CustomerLookupResponse, RegisterCustomerPayload, RegisterCustomerResponse } from "@/types/accounts";
 import { OneTimeCredentials } from "./OneTimeCredentials";
 import { PasswordField } from "./PasswordField";
 
-const PHONE = /^\+?[0-9]{8,15}$/;
-
-type Lookup = { phone: string } | { memberCode: string };
-
-function toLookup(raw: string): Lookup | null {
-  const value = raw.trim().replace(/[\s.]/g, "");
-  if (!value) return null;
-  return PHONE.test(value) ? { phone: value } : { memberCode: value.toUpperCase() };
-}
+type Lookup = CustomerLookup;
 
 /**
  * Quầy: tạo tài khoản khách (không có đăng ký công khai). Bước 1 tra số điện thoại hoặc mã thành viên;
@@ -40,7 +33,7 @@ export function CounterCustomerView() {
 
   function search(event: FormEvent) {
     event.preventDefault();
-    const next = toLookup(input);
+    const next = toCustomerLookup(input);
     if (!next) return setInputError("Nhập số điện thoại hoặc mã thành viên.");
     setInputError(null);
     setCreated(null);

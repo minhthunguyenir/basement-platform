@@ -205,7 +205,8 @@ function isoDayOfWeek(localMidnight: Date): number {
   return day === 0 ? 7 : day;
 }
 
-function formatSecondOfDay(second: number): string {
+/** Số giây kể từ 00:00 thành HH:MM (86400 → 24:00). */
+export function formatSecondOfDay(second: number): string {
   const h = Math.floor(second / 3600);
   const m = Math.floor((second % 3600) / 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

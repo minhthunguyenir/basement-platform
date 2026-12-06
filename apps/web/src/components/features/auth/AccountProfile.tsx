@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken } from "@/lib/auth-token";
-import { isOwner, ROLE_LABELS } from "@/lib/roles";
+import { hasAnyRole, isOwner, ROLE_LABELS } from "@/lib/roles";
+import { MyMemberships } from "../memberships/MyMemberships";
 import { useRequiredUser } from "./useCurrentUser";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -110,6 +111,13 @@ export function AccountProfile() {
             </ul>
           )}
         </div>
+
+        {hasAnyRole(user, ["customer"]) && (
+          <div className="flex flex-col gap-2">
+            <p className="font-mono text-xs text-neutral-600">/ 03 Gói tháng</p>
+            <MyMemberships />
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-3 border-t border-hairline pt-5">
           <Link

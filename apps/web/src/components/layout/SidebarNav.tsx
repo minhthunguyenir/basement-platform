@@ -43,6 +43,14 @@ const SECTIONS: NavSection[] = [
     items: [{ href: "/occupancy", label: "Chỗ trống các chi nhánh" }],
   },
   {
+    code: "C",
+    title: "Giá & gói tháng",
+    items: [
+      { href: "/pricing", label: "Bảng giá", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+      { href: "/counter/memberships", label: "Bán gói tháng", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+    ],
+  },
+  {
     code: "E",
     title: "Thư viện",
     items: [

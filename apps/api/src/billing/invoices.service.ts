@@ -7,7 +7,7 @@ import { BranchRolePolicy } from '../authorization/branch-role.policy';
 import { STAFF_ROLES } from '../authorization/roles';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { transferReferenceOf } from './invoice-code';
-import type { ConfirmPaymentDto } from './invoices.schemas';
+import type { ConfirmPaymentDto, PaymentMethod } from './invoices.schemas';
 
 type Tx = Prisma.TransactionClient;
 
@@ -226,29 +226,43 @@ export class InvoicesService {
       if (count === 0) {
         throw new ConflictException('Hóa đơn đã được thanh toán.');
       }
-      try {
-        await tx.payments.create({
-          data: {
-            organization_id: invoice.organization_id,
-            branch_id: invoice.branch_id,
-            invoice_id: invoice.id,
-            method: dto.method,
-            amount: invoice.total_amount,
-            status: 'confirmed',
-            transfer_reference: dto.method === 'bank_transfer' ? transferReferenceOf(invoice.code) : null,
-            created_by: user.id,
-            confirmed_by: user.id,
-            confirmed_at: now,
-          },
-        });
-      } catch (error) {
-        // uq_payments_one_confirmed / uq_payments_reference: đã có lần thu khác cho hóa đơn này.
-        if (isUniqueViolation(error)) {
-          throw new ConflictException('Hóa đơn đã được thanh toán.');
-        }
-        throw error;
-      }
+      await this.recordConfirmedPayment(tx, invoice, dto.method, user.id, now);
       return this.findView(tx, invoice.id);
     });
+  }
+
+  /**
+   * Ghi một lần thu đủ tiền đã được nhân viên xác nhận. Người gọi tự chuyển hóa đơn sang `paid` trong cùng
+   * giao dịch. Hóa đơn 0đ không có payment (payments.amount > 0).
+   */
+  async recordConfirmedPayment(
+    tx: Tx,
+    invoice: { id: string; organization_id: string; branch_id: string; code: string; total_amount: bigint },
+    method: PaymentMethod,
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    try {
+      await tx.payments.create({
+        data: {
+          organization_id: invoice.organization_id,
+          branch_id: invoice.branch_id,
+          invoice_id: invoice.id,
+          method,
+          amount: invoice.total_amount,
+          status: 'confirmed',
+          transfer_reference: method === 'bank_transfer' ? transferReferenceOf(invoice.code) : null,
+          created_by: userId,
+          confirmed_by: userId,
+          confirmed_at: now,
+        },
+      });
+    } catch (error) {
+      // uq_payments_one_confirmed / uq_payments_reference: đã có lần thu khác cho hóa đơn này.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('Hóa đơn đã được thanh toán.');
+      }
+      throw error;
+    }
   }
 }

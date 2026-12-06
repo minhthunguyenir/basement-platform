@@ -1,0 +1,376 @@
+/**
+ * Test tích hợp phân hệ C (bảng giá, gói tháng) trên PostgreSQL thật, app chạy bằng role basement_app
+ * nên RLS có hiệu lực. Dữ liệu nằm trong hai tổ chức riêng (P và Q), tạo bằng DIRECT_URL và xóa khi xong.
+ *
+ * Kiểm tra: xem/sửa đơn giá (giá mới áp dụng ngay khi check-out), bán gói tại quầy (hóa đơn đã thu, chặn khách
+ * vãng lai và khách đang có gói, hai quầy bán cùng lúc), xem gói, phân quyền và cô lập chi nhánh/tổ chức.
+ *
+ * Chạy: pnpm --filter @basement/api test:e2e   (cần DATABASE_URL, DIRECT_URL, AUTH_JWT_SECRET)
+ */
+import 'dotenv/config';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { TokenService } from '@nestjs/authentication';
+import { Client } from 'pg';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+import { ORGANIZATION_CLAIM } from '../src/auth/auth.types';
+import { deletePricing, deleteSessionsAndBilling, insertStandardPricing } from './billing-fixtures';
+
+const ORG_P = '00000000-0000-4000-a000-0000000000c1';
+const ORG_Q = '00000000-0000-4000-a000-0000000000c2';
+const BRANCH_P1 = '00000000-0000-4000-b000-0000000000c1';
+const BRANCH_P2 = '00000000-0000-4000-b000-0000000000c2';
+const BRANCH_Q1 = '00000000-0000-4000-b000-0000000000c3';
+const STAFF_P1 = '00000000-0000-4000-c000-0000000000c1';
+const MANAGER_P1 = '00000000-0000-4000-c000-0000000000c2';
+const MANAGER_P2 = '00000000-0000-4000-c000-0000000000c3';
+const STAFF_P2 = '00000000-0000-4000-c000-0000000000c4';
+const OWNER_Q = '00000000-0000-4000-c000-0000000000c5';
+const STAFF_Q = '00000000-0000-4000-c000-0000000000c6';
+const CUST = '00000000-0000-4000-c000-0000000000c7'; // mã E2EP-C
+const GUEST = '00000000-0000-4000-c000-0000000000c8'; // khách vãng lai, mã E2EP-G
+const PLAN = '00000000-0000-4000-d000-0000000000c1';
+const OLD_PLAN = '00000000-0000-4000-d000-0000000000c2'; // đã ngừng bán
+
+const TEST_ORGS = [ORG_P, ORG_Q];
+
+function assertLocalDatabase(url: string | undefined): string {
+  if (!url) {
+    throw new Error('Thiếu DIRECT_URL');
+  }
+  const host = new URL(url).hostname;
+  if (!['localhost', '127.0.0.1', '::1', '[::1]', 'postgres'].includes(host)) {
+    throw new Error(`Test tích hợp chỉ chạy trên DB local, không chạy trên ${host}`);
+  }
+  return url;
+}
+
+async function removeTestData(db: Client) {
+  await deleteSessionsAndBilling(db, TEST_ORGS);
+  await deletePricing(db, TEST_ORGS);
+  await db.query('DELETE FROM user_roles WHERE organization_id = ANY($1)', [TEST_ORGS]);
+  await db.query('DELETE FROM users WHERE organization_id = ANY($1)', [TEST_ORGS]);
+  await db.query('DELETE FROM branches WHERE organization_id = ANY($1)', [TEST_ORGS]);
+  await db.query('DELETE FROM organizations WHERE id = ANY($1)', [TEST_ORGS]);
+}
+
+async function insertTestData(db: Client) {
+  await db.query(
+    `INSERT INTO organizations (id, name, slug) VALUES ($1, 'E2E Giá P', 'e2e-price-p'), ($2, 'E2E Giá Q', 'e2e-price-q')`,
+    [ORG_P, ORG_Q],
+  );
+  await db.query(
+    `INSERT INTO branches (id, organization_id, code, name, capacity) VALUES
+       ($1, $4, 'PR1', 'Giá Một', 10), ($2, $4, 'PR2', 'Giá Hai', 10), ($3, $5, 'PRQ', 'Giá Khác', 10)`,
+    [BRANCH_P1, BRANCH_P2, BRANCH_Q1, ORG_P, ORG_Q],
+  );
+  await db.query(
+    `INSERT INTO users (id, organization_id, full_name, phone, email, password_hash, member_code, is_guest) VALUES
+       ($1, $9, 'NV P1', NULL, 'price.s1@test.local', '!e2e', 'E2EP-S1', false),
+       ($2, $9, 'QL P1', NULL, 'price.m1@test.local', '!e2e', 'E2EP-M1', false),
+       ($3, $9, 'QL P2', NULL, 'price.m2@test.local', '!e2e', 'E2EP-M2', false),
+       ($4, $9, 'NV P2', NULL, 'price.s2@test.local', '!e2e', 'E2EP-S2', false),
+       ($5, $10, 'Chủ Q', NULL, 'price.oq@test.local', '!e2e', 'E2EP-OQ', false),
+       ($6, $10, 'NV Q', NULL, 'price.sq@test.local', '!e2e', 'E2EP-SQ', false),
+       ($7, $9, 'Khách C', '0912000007', NULL, '!e2e', 'E2EP-C', false),
+       ($8, $9, 'Khách vãng lai', '0912000008', NULL, NULL, 'E2EP-G', true)`,
+    [STAFF_P1, MANAGER_P1, MANAGER_P2, STAFF_P2, OWNER_Q, STAFF_Q, CUST, GUEST, ORG_P, ORG_Q],
+  );
+  await db.query(
+    `INSERT INTO user_roles (organization_id, user_id, branch_id, role) VALUES
+       ($1, $3, $10, 'staff'), ($1, $4, $10, 'branch_manager'), ($1, $5, $11, 'branch_manager'),
+       ($1, $6, $11, 'staff'), ($2, $7, NULL, 'owner'), ($2, $8, $12, 'staff'), ($1, $9, NULL, 'customer')`,
+    [ORG_P, ORG_Q, STAFF_P1, MANAGER_P1, MANAGER_P2, STAFF_P2, OWNER_Q, STAFF_Q, CUST, BRANCH_P1, BRANCH_P2, BRANCH_Q1],
+  );
+  await insertStandardPricing(db, [BRANCH_P1, BRANCH_P2, BRANCH_Q1]);
+  await db.query(
+    `INSERT INTO membership_plans (id, organization_id, name, seating_type, duration_days, price, deleted_at) VALUES
+       ($1, $3, 'Gói tháng', 'laptop', 30, 500000, NULL),
+       ($2, $3, 'Gói cũ', 'no_laptop', 30, 900000, now())`,
+    [PLAN, OLD_PLAN, ORG_P],
+  );
+}
+
+interface PriceSlot {
+  timeSlotId: string;
+  name: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  prices: { laptop: number | null; no_laptop: number | null };
+}
+
+describe('Phân hệ C: bảng giá và gói tháng (e2e)', () => {
+  let app: INestApplication;
+  let db: Client;
+  const token: Record<string, string> = {};
+
+  const api = () => request(app.getHttpServer());
+  const as = (userId: string) => ({ Authorization: `Bearer ${token[userId]}` });
+  const priceTable = (userId: string, branchId = BRANCH_P1) =>
+    api().get(`/branches/${branchId}/price-table`).set(as(userId));
+  const sell = (userId: string, body: object, branchId = BRANCH_P1) =>
+    api().post(`/branches/${branchId}/memberships`).set(as(userId)).send(body);
+  /** Ngày hôm nay theo giờ Việt Nam, cộng `days`. */
+  const vnDay = async (days = 0) =>
+    (
+      await db.query<{ d: string }>(
+        `SELECT to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + $1::int, 'YYYY-MM-DD') AS d`,
+        [days],
+      )
+    ).rows[0].d;
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: assertLocalDatabase(process.env.DIRECT_URL) });
+    await db.connect();
+    await removeTestData(db);
+    await insertTestData(db);
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+
+    const tokens = app.get(TokenService);
+    for (const [userId, org] of [
+      [STAFF_P1, ORG_P],
+      [MANAGER_P1, ORG_P],
+      [MANAGER_P2, ORG_P],
+      [STAFF_P2, ORG_P],
+      [OWNER_Q, ORG_Q],
+      [STAFF_Q, ORG_Q],
+      [CUST, ORG_P],
+    ]) {
+      const issued = await tokens.issue(userId, { method: 'password', claims: { [ORGANIZATION_CLAIM]: org } });
+      token[userId] = issued.accessToken;
+    }
+  });
+
+  beforeEach(async () => {
+    await deleteSessionsAndBilling(db, TEST_ORGS);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    if (db) {
+      await removeTestData(db);
+      await db.end();
+    }
+  });
+
+  describe('bảng giá', () => {
+    afterEach(async () => {
+      // Trả bảng giá về mặc định cho test sau (xóa phiên trước: các đoạn tính tiền tham chiếu khung giờ).
+      await deleteSessionsAndBilling(db, [ORG_P]);
+      await deletePricing(db, [ORG_P]);
+      await insertStandardPricing(db, [BRANCH_P1, BRANCH_P2]);
+      await db.query(
+        `INSERT INTO membership_plans (id, organization_id, name, seating_type, duration_days, price, deleted_at) VALUES
+           ($1, $3, 'Gói tháng', 'laptop', 30, 500000, NULL), ($2, $3, 'Gói cũ', 'no_laptop', 30, 900000, now())`,
+        [PLAN, OLD_PLAN, ORG_P],
+      );
+    });
+
+    it('xem bảng giá: 7 ngày × 2 khung, thứ Hai trước, giờ dạng HH:MM, có 24:00', async () => {
+      const table: PriceSlot[] = (await priceTable(STAFF_P1).expect(200)).body;
+      expect(table).toHaveLength(14);
+      expect(table.slice(0, 2)).toMatchObject([
+        { name: 'Giờ vắng', dayOfWeek: 1, startTime: '00:00', endTime: '16:00', prices: { laptop: 7000, no_laptop: 4000 } },
+        { name: 'Giờ đông', dayOfWeek: 1, startTime: '16:00', endTime: '24:00', prices: { laptop: 9000, no_laptop: 5000 } },
+      ]);
+      expect(table.at(-1)).toMatchObject({ dayOfWeek: 7, endTime: '24:00' });
+      // Khách đã đăng nhập cũng xem được bảng giá.
+      await priceTable(CUST).expect(200);
+    });
+
+    it('quản lý sửa giá: bảng giá đổi ngay và check-out sau đó tính theo giá mới', async () => {
+      const table: PriceSlot[] = (await priceTable(MANAGER_P1).expect(200)).body;
+      const offSlots = table.filter((s) => s.name === 'Giờ vắng');
+      const updated: PriceSlot[] = (
+        await api()
+          .put(`/branches/${BRANCH_P1}/price-rules`)
+          .set(as(MANAGER_P1))
+          .send({ prices: offSlots.map((s) => ({ timeSlotId: s.timeSlotId, seatingType: 'laptop', pricePerHour: 8000 })) })
+          .expect(200)
+      ).body;
+      for (const slot of updated) {
+        expect(slot.prices.laptop).toBe(slot.name === 'Giờ vắng' ? 8000 : 9000);
+        expect(slot.prices.no_laptop).toBe(slot.name === 'Giờ vắng' ? 4000 : 5000);
+      }
+
+      // Phiên 10:00–11:00 (giờ vắng), có laptop: 8.000đ.
+      const opened = (
+        await api()
+          .post(`/branches/${BRANCH_P1}/seat-sessions`)
+          .set(as(STAFF_P1))
+          .send({ seatingType: 'laptop', memberCode: 'E2EP-C' })
+          .expect(201)
+      ).body;
+      await db.query('UPDATE seat_sessions SET started_at = $2 WHERE id = $1', [opened.id, '2026-12-01T10:00:00+07:00']);
+      const closed = await api()
+        .post(`/seat-sessions/${opened.id}/manual-close`)
+        .set(as(STAFF_P1))
+        .send({ reason: 'Test giá mới', endedAt: '2026-12-01T11:00:00+07:00' })
+        .expect(200);
+      expect(closed.body.invoice.seatAmount).toBe(8000);
+    });
+
+    it('khung giờ chưa có đơn giá thì tạo mới', async () => {
+      const slot: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
+      await db.query(`DELETE FROM price_rules WHERE time_slot_id = $1 AND seating_type = 'no_laptop'`, [slot.timeSlotId]);
+      expect((await priceTable(MANAGER_P1)).body[0].prices.no_laptop).toBeNull();
+
+      const updated: PriceSlot[] = (
+        await api()
+          .put(`/branches/${BRANCH_P1}/price-rules`)
+          .set(as(MANAGER_P1))
+          .send({ prices: [{ timeSlotId: slot.timeSlotId, seatingType: 'no_laptop', pricePerHour: 4500 }] })
+          .expect(200)
+      ).body;
+      expect(updated[0].prices).toEqual({ laptop: 7000, no_laptop: 4500 });
+    });
+
+    it('từ chối dữ liệu sai và khung giờ của chi nhánh khác', async () => {
+      const own: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
+      const other: PriceSlot = (await priceTable(MANAGER_P2, BRANCH_P2)).body[0];
+      const put = (prices: object[]) =>
+        api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(MANAGER_P1)).send({ prices });
+
+      await put([{ timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: -1 }]).expect(400);
+      await put([
+        { timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: 1000 },
+        { timeSlotId: own.timeSlotId, seatingType: 'laptop', pricePerHour: 2000 },
+      ]).expect(400);
+      await put([{ timeSlotId: other.timeSlotId, seatingType: 'laptop', pricePerHour: 1000 }]).expect(404);
+      expect((await priceTable(MANAGER_P2, BRANCH_P2)).body[0].prices.laptop).toBe(7000);
+    });
+
+    it('phân quyền sửa giá: nhân viên, khách, quản lý chi nhánh khác bị chặn; tổ chức khác không thấy', async () => {
+      const slot: PriceSlot = (await priceTable(MANAGER_P1)).body[0];
+      const body = { prices: [{ timeSlotId: slot.timeSlotId, seatingType: 'laptop', pricePerHour: 1 }] };
+      for (const userId of [STAFF_P1, CUST, MANAGER_P2]) {
+        await api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(userId)).send(body).expect(403);
+      }
+      // Chủ chuỗi tổ chức khác: guard cho qua (toàn chuỗi), RLS không thấy chi nhánh.
+      await api().put(`/branches/${BRANCH_P1}/price-rules`).set(as(OWNER_Q)).send(body).expect(404);
+      await priceTable(OWNER_Q).expect(404);
+      await api().put(`/branches/${BRANCH_P1}/price-rules`).send(body).expect(401);
+      expect((await priceTable(MANAGER_P1)).body[0].prices.laptop).toBe(7000);
+    });
+  });
+
+  describe('gói tháng', () => {
+    it('danh mục chỉ có gói đang bán', async () => {
+      const plans = (await api().get('/membership-plans').set(as(CUST)).expect(200)).body;
+      expect(plans).toEqual([{ id: PLAN, name: 'Gói tháng', durationDays: 30, price: 500000 }]);
+    });
+
+    it('bán gói tiền mặt: gói bắt đầu hôm nay, hóa đơn đã thu; check-in sau đó được gói phủ', async () => {
+      const sold = (await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(201)).body;
+      expect(sold.membership).toMatchObject({
+        planName: 'Gói tháng',
+        startsOn: await vnDay(0),
+        endsOn: await vnDay(29),
+        status: 'active',
+        activeToday: true,
+      });
+      expect(sold.invoice).toMatchObject({
+        status: 'paid',
+        branchId: BRANCH_P1,
+        membershipId: sold.membership.id,
+        seatSessionId: null,
+        seatAmount: 0,
+        orderAmount: 0,
+        totalAmount: 500000,
+        customer: { id: CUST },
+        payments: [{ method: 'cash', amount: 500000, status: 'confirmed', transferReference: null }],
+      });
+      expect(sold.invoice.code).toMatch(/^HD-\d{6}-[2-9A-Z]{6}$/);
+
+      const opened = (
+        await api()
+          .post(`/branches/${BRANCH_P1}/seat-sessions`)
+          .set(as(STAFF_P1))
+          .send({ seatingType: 'no_laptop', memberCode: 'E2EP-C' })
+          .expect(201)
+      ).body;
+      expect(opened.membership).toEqual({ id: sold.membership.id, endsOn: sold.membership.endsOn });
+      const closed = await api().post(`/seat-sessions/${opened.id}/check-out`).set(as(STAFF_P1)).expect(200);
+      expect(closed.body.invoice).toMatchObject({ status: 'paid', seatAmount: 0 });
+    });
+
+    it('bán gói chuyển khoản: nội dung chuyển khoản là mã hóa đơn bỏ dấu gạch', async () => {
+      const sold = (await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'bank_transfer' }).expect(201)).body;
+      expect(sold.invoice.payments).toMatchObject([
+        { method: 'bank_transfer', transferReference: sold.invoice.code.replaceAll('-', '') },
+      ]);
+    });
+
+    it('khách đang có gói (kể cả hết hạn hôm nay) thì không bán thêm; gói hết hạn hôm qua thì bán được', async () => {
+      await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(201);
+      const again = await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(409);
+      const [y, m, d] = (await vnDay(29)).split('-');
+      expect(again.body.message).toBe(`Khách đang có gói đến hết ngày ${d}/${m}/${y}.`);
+
+      await db.query(
+        `UPDATE memberships SET starts_on = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 29,
+                                ends_on = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+         WHERE customer_id = $1`,
+        [CUST],
+      );
+      await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(409);
+
+      await db.query(`UPDATE memberships SET starts_on = starts_on - 1, ends_on = ends_on - 1 WHERE customer_id = $1`, [CUST]);
+      await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(201);
+    });
+
+    it('hai quầy bán cùng lúc cho một khách: chỉ một gói được bán', async () => {
+      const results = await Promise.all([
+        sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }),
+        sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }),
+        sell(MANAGER_P2, { customerId: CUST, planId: PLAN, method: 'cash' }, BRANCH_P2),
+      ]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409, 409]);
+      const { rows } = await db.query('SELECT count(*)::int AS n FROM memberships WHERE customer_id = $1', [CUST]);
+      expect(rows[0].n).toBe(1);
+    });
+
+    it('khách vãng lai không mua được; gói ngừng bán hoặc không có: 404', async () => {
+      const guest = await sell(STAFF_P1, { customerId: GUEST, planId: PLAN, method: 'cash' }).expect(409);
+      expect(guest.body.message).toBe('Khách vãng lai không mua được gói. Hãy tạo tài khoản khách trước.');
+      await sell(STAFF_P1, { customerId: CUST, planId: OLD_PLAN, method: 'cash' }).expect(404);
+      await sell(STAFF_P1, { customerId: CUST, planId: CUST, method: 'cash' }).expect(404);
+      await sell(STAFF_P1, { customerId: PLAN, planId: PLAN, method: 'cash' }).expect(404);
+      const { rows } = await db.query('SELECT count(*)::int AS n FROM invoices WHERE organization_id = $1', [ORG_P]);
+      expect(rows[0].n).toBe(0);
+    });
+
+    it('xem gói: khách xem của mình, nhân viên xem của khách; khách không xem được của người khác', async () => {
+      const sold = (await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(201)).body;
+      const mine = (await api().get('/memberships/me').set(as(CUST)).expect(200)).body;
+      expect(mine).toEqual([sold.membership]);
+      const byStaff = (await api().get(`/customers/${CUST}/memberships`).set(as(STAFF_P2)).expect(200)).body;
+      expect(byStaff).toEqual([sold.membership]);
+
+      await api().get(`/customers/${CUST}/memberships`).set(as(CUST)).expect(403);
+      // Nhân viên chưa mua gói: danh sách rỗng.
+      expect((await api().get('/memberships/me').set(as(STAFF_P1)).expect(200)).body).toEqual([]);
+      // Tổ chức khác: RLS không thấy gói.
+      expect((await api().get(`/customers/${CUST}/memberships`).set(as(STAFF_Q)).expect(200)).body).toEqual([]);
+    });
+
+    it('phân quyền bán gói: nhân viên chi nhánh khác, khách, tổ chức khác bị chặn', async () => {
+      const body = { customerId: CUST, planId: PLAN, method: 'cash' };
+      await sell(STAFF_P2, body).expect(403);
+      await sell(CUST, body).expect(403);
+      await sell(STAFF_Q, body).expect(403);
+      // Chủ chuỗi tổ chức khác: guard cho qua, RLS không thấy chi nhánh.
+      await sell(OWNER_Q, body).expect(404);
+      await api().post(`/branches/${BRANCH_P1}/memberships`).send(body).expect(401);
+      const { rows } = await db.query('SELECT count(*)::int AS n FROM memberships WHERE customer_id = $1', [CUST]);
+      expect(rows[0].n).toBe(0);
+    });
+  });
+});

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken } from "@/lib/auth-token";
 import { hasAnyRole, isOwner, ROLE_LABELS } from "@/lib/roles";
 import { MyMemberships } from "../memberships/MyMemberships";
+import { MemberQrCode } from "./MemberQrCode";
 import { useRequiredUser } from "./useCurrentUser";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -81,7 +82,10 @@ export function AccountProfile() {
             <Row label="Email">{user.email ?? <Empty />}</Row>
             <Row label="Số điện thoại">{user.phone ? <span className="font-mono">{user.phone}</span> : <Empty />}</Row>
             <Row label="Mã thành viên">
-              <span className="font-mono font-semibold">{user.memberCode}</span>
+              <div className="flex flex-col gap-2">
+                <MemberQrCode memberCode={user.memberCode} />
+                <span className="text-xs text-neutral-600">Đưa mã này cho quầy quét khi vào và khi về.</span>
+              </div>
             </Row>
           </dl>
           {!isOwner(user) && (

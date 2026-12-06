@@ -17,12 +17,13 @@ import type { Customer, CustomerLookupResponse } from "@/types/accounts";
 import type { CurrentUser } from "@/types/auth";
 import type { PaymentMethod } from "@/types/billing";
 import type { Membership, MembershipPlan, SellMembershipPayload, SellMembershipResponse } from "@/types/pricing";
+import { PAYMENT_METHOD_LABELS } from "../billing/format";
 import { useActiveBranches } from "../branches/useActiveBranches";
 import { formatVnd } from "../branches/format";
 import { addDays, formatDay, vnToday } from "../pricing/format";
 import { MembershipList } from "./MembershipList";
 
-const METHOD_LABELS: Record<PaymentMethod, string> = { cash: "Tiền mặt", bank_transfer: "Chuyển khoản" };
+const METHOD_LABELS = PAYMENT_METHOD_LABELS;
 
 /**
  * Quầy: bán gói tháng một bước. Tra khách → chọn gói và cách thu → xác nhận đã thu đủ tiền → gói có hiệu lực từ

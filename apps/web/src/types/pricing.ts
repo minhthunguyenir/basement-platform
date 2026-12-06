@@ -17,8 +17,20 @@ export interface PriceTableSlot {
   prices: Record<SeatingType, number | null>;
 }
 
-export interface UpdatePricesPayload {
-  prices: { timeSlotId: string; seatingType: SeatingType; pricePerHour: number }[];
+/** Một dòng khi thay cả bảng giá: khung giờ áp dụng cho các ngày được chọn, kèm giá cả hai hình thức ngồi. */
+export interface PriceTableRowPayload {
+  name: string;
+  /** HH:MM */
+  startTime: string;
+  /** HH:MM, tối đa "24:00". */
+  endTime: string;
+  /** 1 = thứ Hai … 7 = Chủ nhật. */
+  days: number[];
+  prices: Record<SeatingType, number>;
+}
+
+export interface ReplacePriceTablePayload {
+  slots: PriceTableRowPayload[];
 }
 
 export interface MembershipPlan {

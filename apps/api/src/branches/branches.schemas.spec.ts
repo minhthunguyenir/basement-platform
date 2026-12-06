@@ -40,4 +40,10 @@ describe('openingHoursSchema', () => {
     expect(openingHoursSchema.safeParse({ open: '24:00', close: '23:00' }).success).toBe(false);
     expect(openingHoursSchema.safeParse({ open: '07:00', close: '07:00' }).success).toBe(false);
   });
+
+  it('mở 24/24 lưu là 00:00–24:00; 24:00 chỉ dùng cho giờ đóng cửa', () => {
+    expect(openingHoursSchema.safeParse({ open: '00:00', close: '24:00' }).success).toBe(true);
+    expect(openingHoursSchema.safeParse({ open: '24:00', close: '08:00' }).success).toBe(false);
+    expect(openingHoursSchema.safeParse({ open: '00:00', close: '24:30' }).success).toBe(false);
+  });
 });

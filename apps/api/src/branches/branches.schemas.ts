@@ -1,12 +1,17 @@
 import { z } from 'zod';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Giờ đóng cửa được thêm 24:00 (hết ngày). */
+const CLOSE = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 
-/** Giờ mở cửa, lưu ở branches.opening_hours (jsonb) dạng `{ "open": "07:00", "close": "23:00" }`. */
+/**
+ * Giờ mở cửa, lưu ở branches.opening_hours (jsonb) dạng `{ "open": "07:00", "close": "23:00" }`.
+ * Mở 24/24 lưu là `{ "open": "00:00", "close": "24:00" }`. Chỉ để hiển thị: check-in không chặn ngoài giờ.
+ */
 export const openingHoursSchema = z
   .object({
     open: z.string().regex(HHMM, 'Giờ mở cửa dạng HH:MM'),
-    close: z.string().regex(HHMM, 'Giờ đóng cửa dạng HH:MM'),
+    close: z.string().regex(CLOSE, 'Giờ đóng cửa dạng HH:MM'),
   })
   .strict()
   .refine((h) => h.open !== h.close, { message: 'Giờ mở và giờ đóng cửa phải khác nhau' });

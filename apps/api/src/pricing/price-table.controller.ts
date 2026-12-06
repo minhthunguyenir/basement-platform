@@ -6,7 +6,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { RequireRole } from '../authorization/require-role.decorator';
 import { MANAGER_ROLES } from '../authorization/roles';
 import { idSchema } from '../seat-sessions/seat-sessions.schemas';
-import { updatePricesSchema, type UpdatePricesDto } from './price-table.schemas';
+import { replacePriceTableSchema, type ReplacePriceTableDto } from './price-table.schemas';
 import { PriceTableService } from './price-table.service';
 
 @ApiTags('pricing')
@@ -26,40 +26,52 @@ export class PriceTableController {
     return this.priceTable.getTable(branchId);
   }
 
-  @Put('price-rules')
+  @Put('price-table')
   @RequireRole(MANAGER_ROLES, { branchParam: 'branchId' })
   @ApiOperation({
-    summary: 'Sửa đơn giá (quản lý chi nhánh, chủ chuỗi)',
+    summary: 'Thay cả bảng giá (quản lý chi nhánh, chủ chuỗi)',
     description:
-      'Đặt đơn giá/giờ (VND) cho từng cặp khung giờ × hình thức ngồi; chưa có thì tạo. Có hiệu lực ngay cho mọi ' +
-      'lần check-out sau đó, kể cả phiên đã vào từ trước; hóa đơn đã lập giữ giá cũ. Trả bảng giá mới.',
+      'Mỗi dòng là một khung giờ (HH:MM, giờ kết thúc tối đa 24:00) áp dụng cho các ngày được chọn ' +
+      '(1 = thứ Hai … 7 = Chủ nhật), kèm đơn giá/giờ (VND) cho cả hai hình thức ngồi. Bảng phải phủ kín ' +
+      '00:00–24:00 mỗi ngày, không chồng giờ. Khung và giá cũ bị xóa mềm; có hiệu lực ngay cho mọi lần ' +
+      'check-out sau đó, kể cả khách đang ngồi; hóa đơn đã lập giữ giá cũ. Trả bảng giá mới.',
   })
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['prices'],
+      required: ['slots'],
       properties: {
-        prices: {
+        slots: {
           type: 'array',
           items: {
             type: 'object',
-            required: ['timeSlotId', 'seatingType', 'pricePerHour'],
+            required: ['name', 'startTime', 'endTime', 'days', 'prices'],
             properties: {
-              timeSlotId: { type: 'string', format: 'uuid' },
-              seatingType: { type: 'string', enum: ['laptop', 'no_laptop'] },
-              pricePerHour: { type: 'integer', example: 7000 },
+              name: { type: 'string', example: 'Giờ vắng' },
+              startTime: { type: 'string', example: '00:00' },
+              endTime: { type: 'string', example: '16:00' },
+              days: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 }, example: [1, 2, 3, 4, 5, 6, 7] },
+              prices: {
+                type: 'object',
+                required: ['laptop', 'no_laptop'],
+                properties: {
+                  laptop: { type: 'integer', example: 7000 },
+                  no_laptop: { type: 'integer', example: 4000 },
+                },
+              },
             },
           },
         },
       },
     },
   })
-  @ApiResponse({ status: 404, description: 'Khung giờ không thuộc chi nhánh' })
-  updatePrices(
+  @ApiResponse({ status: 400, description: 'Dữ liệu sai, hoặc bảng giá còn hở giờ / chồng giờ' })
+  @ApiResponse({ status: 404, description: 'Không có chi nhánh' })
+  replaceTable(
     @CurrentUser() user: AuthUser,
     @Param('branchId', { schema: idSchema }) branchId: string,
-    @Body({ schema: updatePricesSchema }) body: UpdatePricesDto,
+    @Body({ schema: replacePriceTableSchema }) body: ReplacePriceTableDto,
   ) {
-    return this.priceTable.updatePrices(user, branchId, body);
+    return this.priceTable.replaceTable(user, branchId, body);
   }
 }

@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { TimeInput, isValidTime } from "@/components/ui/time-input";
 import { apiFetch } from "@/lib/api-client";
 import type { Branch, BranchPayload, CreateBranchPayload } from "@/types/branches";
+import { ALL_DAY_HOURS, isAllDay } from "./format";
 
 /** Ô nhập số nguyên không âm; chuỗi rỗng = chưa nhập. */
 function toInt(value: string): number | undefined {
@@ -24,8 +26,10 @@ export function BranchFormDialog({ branch, onClose }: { branch?: Branch; onClose
   const [name, setName] = useState(branch?.name ?? "");
   const [address, setAddress] = useState(branch?.address ?? "");
   const [capacity, setCapacity] = useState(branch ? String(branch.capacity) : "");
-  const [open, setOpen] = useState(branch?.openingHours?.open ?? "07:00");
-  const [close, setClose] = useState(branch?.openingHours?.close ?? "23:00");
+  // Chi nhánh mới mặc định mở 24/24 (như các chi nhánh hiện có).
+  const [allDay, setAllDay] = useState(branch ? isAllDay(branch.openingHours) : true);
+  const [open, setOpen] = useState(branch && !isAllDay(branch.openingHours) ? (branch.openingHours?.open ?? "") : "07:00");
+  const [close, setClose] = useState(branch && !isAllDay(branch.openingHours) ? (branch.openingHours?.close ?? "") : "23:00");
   const [lateFee, setLateFee] = useState(String(branch?.lateFeePerDay ?? 0));
   const [deposit, setDeposit] = useState(String(branch?.defaultDepositAmount ?? 0));
   const [formError, setFormError] = useState<string | null>(null);
@@ -54,13 +58,19 @@ export function BranchFormDialog({ branch, onClose }: { branch?: Branch; onClose
     if (Number.isNaN(fee) || fee < 0 || Number.isNaN(dep) || dep < 0) {
       return setFormError("Phí trễ hạn và tiền cọc phải là số nguyên không âm (VND).");
     }
-    if ((open === "") !== (close === "")) return setFormError("Nhập đủ giờ mở và giờ đóng cửa, hoặc bỏ trống cả hai.");
+    if (!allDay) {
+      if ((open === "") !== (close === "")) return setFormError("Nhập đủ giờ mở và giờ đóng cửa, hoặc bỏ trống cả hai.");
+      if (open && (!isValidTime(open) || !isValidTime(close, true))) {
+        return setFormError("Giờ mở và đóng cửa dạng 24 giờ HH:MM, ví dụ 07:00 và 23:00.");
+      }
+      if (open && open === close) return setFormError("Giờ mở và giờ đóng cửa phải khác nhau.");
+    }
     setFormError(null);
     const payload: BranchPayload = {
       name: name.trim(),
       address: address.trim() || null,
       capacity: cap,
-      openingHours: open && close ? { open, close } : null,
+      openingHours: allDay ? ALL_DAY_HOURS : open && close ? { open, close } : null,
       lateFeePerDay: fee,
       defaultDepositAmount: dep,
     };
@@ -84,17 +94,26 @@ export function BranchFormDialog({ branch, onClose }: { branch?: Branch; onClose
         <Field label="Địa chỉ">
           <Input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} />
         </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Sức chứa" required hint="Số chỗ ngồi">
-            <Input className="font-mono" inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-          </Field>
-          <Field label="Giờ mở cửa">
-            <Input className="font-mono" type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
-          </Field>
-          <Field label="Giờ đóng cửa">
-            <Input className="font-mono" type="time" value={close} onChange={(e) => setClose(e.target.value)} />
-          </Field>
-        </div>
+        <Field label="Sức chứa" required hint="Số chỗ ngồi" className="sm:max-w-[calc(50%-0.5rem)]">
+          <Input className="font-mono" inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </Field>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="pb-1 text-sm font-semibold">Giờ mở cửa</legend>
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-ink" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+            Mở cửa 24/24
+          </label>
+          {!allDay && (
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Mở lúc">
+                <TimeInput value={open} onValueChange={setOpen} />
+              </Field>
+              <Field label="Đóng lúc" hint="Đóng qua nửa đêm: vd. mở 18:00, đóng 02:00 sáng hôm sau.">
+                <TimeInput value={close} onValueChange={setClose} />
+              </Field>
+            </div>
+          )}
+        </fieldset>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Phí trễ hạn mượn sách / ngày" hint="VND">
             <Input className="font-mono" inputMode="numeric" value={lateFee} onChange={(e) => setLateFee(e.target.value)} />

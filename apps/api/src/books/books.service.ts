@@ -576,11 +576,12 @@ export class BooksService {
           );
         }
 
+        const data: Prisma.book_copiesUpdateInput =
+          dto.status !== undefined ? { status: dto.status } : {};
+
         return tx.book_copies.update({
           where: { id: copyId },
-          data: {
-            ...(dto.status !== undefined ? { status: dto.status } : {}),
-          },
+          data,
           include: {
             branches: { select: { id: true, code: true, name: true } },
           },

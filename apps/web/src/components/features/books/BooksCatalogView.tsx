@@ -29,7 +29,7 @@ const FIELD =
 const QUICK_SUGGESTIONS = [
   "Thiết kế hệ thống phân tán",
   "Tâm lý học giao tiếp",
-  "Ngữ pháp tiếng Nhật N3",
+  "Tư duy phản biện",
   "Clean architecture software design",
 ] as const;
 
@@ -180,7 +180,7 @@ export function BooksCatalogView() {
               Tìm kiếm sách bằng AI
             </span>
             <span className="hidden text-xs text-neutral-500 sm:inline">
-              · Hỗ trợ mô tả tự nhiên đa ngôn ngữ (Việt – Anh – Nhật)
+              · Hỗ trợ mô tả tự nhiên song ngữ (Việt – Anh)
             </span>
           </div>
 
@@ -216,7 +216,7 @@ export function BooksCatalogView() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Mô tả nội dung cần tìm bằng tiếng Việt, Anh hoặc Nhật (vd: sách thiết kế hệ thống phân tán)..."
+              placeholder="Mô tả nội dung cần tìm bằng tiếng Việt hoặc tiếng Anh (vd: sách thiết kế hệ thống phân tán)..."
               aria-label="Tìm kiếm sách bằng AI ngữ nghĩa"
             />
             {searchInput && (
@@ -291,7 +291,6 @@ export function BooksCatalogView() {
           <option value="">Tất cả ngôn ngữ</option>
           <option value="vi">Tiếng Việt</option>
           <option value="en">Tiếng Anh</option>
-          <option value="ja">Tiếng Nhật</option>
         </select>
 
         {!isAiSearchActive && (

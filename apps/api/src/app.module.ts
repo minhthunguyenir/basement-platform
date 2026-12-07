@@ -13,6 +13,7 @@ import { AccountsModule } from './accounts/accounts.module';
 import { BillingModule } from './billing/billing.module';
 import { MembershipsModule } from './memberships/memberships.module';
 import { PricingModule } from './pricing/pricing.module';
+import { PosModule } from './pos/pos.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { PricingModule } from './pricing/pricing.module';
     BillingModule,
     PricingModule,
     MembershipsModule,
+    PosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

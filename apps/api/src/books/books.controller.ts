@@ -54,7 +54,12 @@ export class BooksController {
   @ApiOperation({ summary: 'Tìm kiếm & lọc danh mục đầu sách kèm tồn kho theo chi nhánh' })
   @ApiQuery({ name: 'q', required: false, description: 'Từ khóa tên sách, tác giả, ISBN, mô tả' })
   @ApiQuery({ name: 'category', required: false })
-  @ApiQuery({ name: 'language', required: false, enum: ['vi', 'en'] })
+  @ApiQuery({
+    name: 'language',
+    required: false,
+    enum: ['vi', 'en'],
+    description: 'Lọc theo ngôn ngữ sách (vi: Tiếng Việt, en: Tiếng Anh)',
+  })
   @ApiQuery({ name: 'branchId', required: false })
   @ApiQuery({ name: 'availableOnly', required: false, enum: ['true', 'false'] })
   @ApiQuery({ name: 'page', required: false, example: 1 })
@@ -65,10 +70,18 @@ export class BooksController {
   }
 
   @Get('ai-search')
-  @ApiOperation({ summary: 'Tìm kiếm sách bằng AI (Hybrid Search: lexical + vector, hợp nhất bằng RRF)' })
+  @ApiOperation({
+    summary: 'Tìm kiếm sách bằng AI song ngữ Việt – Anh (Hybrid Search: lexical + vector, hợp nhất bằng RRF)',
+  })
   @ApiQuery({ name: 'q', required: true })
   @ApiQuery({ name: 'branchId', required: false })
-  @ApiQuery({ name: 'language', required: false, example: 'vi' })
+  @ApiQuery({
+    name: 'language',
+    required: false,
+    enum: ['vi', 'en'],
+    example: 'vi',
+    description: 'Lọc theo ngôn ngữ sách (vi: Tiếng Việt, en: Tiếng Anh)',
+  })
   @ApiQuery({ name: 'mode', required: false, enum: ['hybrid', 'lexical', 'vector'] })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   aiSearch(@CurrentUser() user: AuthUser, @Query() rawQuery: Record<string, unknown>) {

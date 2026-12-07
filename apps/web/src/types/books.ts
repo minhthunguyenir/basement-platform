@@ -1,14 +1,13 @@
 // Khớp với response của apps/api/src/books (books.service.ts, books.schemas.ts).
 
 export type CopyStatus = "available" | "on_loan" | "damaged" | "lost";
-export type BookLanguage = "vi" | "en" | "ja";
+export type BookLanguage = "vi" | "en";
 export type AiSearchMode = "hybrid" | "lexical" | "vector";
 export type AiSearchMatchedBy = "both" | "lexical" | "vector";
 
 export const BOOK_LANGUAGE_LABELS: Record<BookLanguage, string> = {
   vi: "Tiếng Việt",
   en: "Tiếng Anh",
-  ja: "Tiếng Nhật",
 };
 
 export function formatBookLanguage(language: string): string {

@@ -4,10 +4,15 @@ import { uuidSchema } from '../common/uuid-schema';
 export const copyStatusEnum = z.enum(['available', 'on_loan', 'damaged', 'lost']);
 export type CopyStatus = z.infer<typeof copyStatusEnum>;
 
+export const bookLanguageEnum = z.enum(['vi', 'en'], {
+  message: 'Ngôn ngữ chỉ hỗ trợ Tiếng Việt (vi) hoặc Tiếng Anh (en)',
+});
+export type BookLanguage = z.infer<typeof bookLanguageEnum>;
+
 export const listBooksQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   category: z.string().trim().max(100).optional(),
-  language: z.enum(['vi', 'en', 'ja']).optional(),
+  language: bookLanguageEnum.optional(),
   branchId: uuidSchema.optional(),
   availableOnly: z
     .enum(['true', 'false'])
@@ -21,7 +26,7 @@ export type ListBooksQueryDto = z.infer<typeof listBooksQuerySchema>;
 export const aiSearchQuerySchema = z.object({
   q: z.string().trim().min(1, 'Từ khóa tìm kiếm không được để trống').max(300),
   branchId: uuidSchema.optional(),
-  language: z.string().trim().min(1).max(10).optional(),
+  language: bookLanguageEnum.optional(),
   mode: z.enum(['hybrid', 'lexical', 'vector']).default('hybrid'),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
@@ -31,7 +36,7 @@ export const createBookSchema = z.object({
   title: z.string().trim().min(1, 'Tên sách không được để trống').max(500),
   authors: z.string().trim().min(1, 'Tác giả không được để trống').max(500),
   isbn: z.string().trim().max(20).nullable().optional(),
-  language: z.enum(['vi', 'en']).default('vi'),
+  language: bookLanguageEnum.default('vi'),
   description: z.string().trim().min(1, 'Mô tả không được để trống').max(5000),
   categories: z.array(z.string().trim().min(1)).min(1, 'Chọn ít nhất 1 thể loại'),
 });

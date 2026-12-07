@@ -47,6 +47,7 @@ Bảng tổng hợp 3 tầng hạ tầng đã triển khai trên môi trường 
 - **Frontend (`apps/web`):**
     - [Next.js](https://nextjs.org/) (App Router, React, TypeScript)
     - [Tailwind CSS](https://tailwindcss.com/)
+    - [TanStack Query](https://tanstack.com/query)
 - **Backend (`apps/api`):**
     - [NestJS](https://nestjs.com/) (TypeScript)
     - [Prisma ORM](https://www.prisma.io/)
@@ -481,7 +482,7 @@ Giao diện ứng dụng người dùng (`apps/web`) được thiết kế đồ
   - **`JetBrains Mono` (`font-mono`):** Bắt buộc dùng cho toàn bộ dữ liệu mang tính kỹ thuật: chỉ mục phân khu (`/ 01`, `/ 02`), mã chi nhánh (`[01 HCM]`, `[02 DAD]`, `[03 VCA]`), mã ghế (`A01`), khung giờ (`18:00 - 21:00`), tỷ lệ tương đồng vector AI (`98%`) và mã kệ sách (`Kệ A1-12`).
 
 - **Công nghệ & Quy chuẩn Kỹ thuật:**
-  - **Công nghệ cốt lõi:** `Next.js` (App Router), `Tailwind CSS`, `shadcn/ui` (Radix UI), `lucide-react` (iconography), `TanStack Query` (quản lý server state).
+  - **Công nghệ cốt lõi:** `Next.js` (App Router), `TypeScript`, `Tailwind CSS`, `TanStack Query` (quản lý server state).
   - **Ngữ cảnh Đa chi nhánh (RLS):** Chi nhánh đang xem được đồng bộ qua URL (`?branch=HCM`) và thanh `BranchFolderTabs`, chỉ để lọc giao diện. Quyền xem chi nhánh do backend quyết định từ access token và bảng `user_roles` qua PostgreSQL Row-Level Security; web không gửi header chi nhánh.
   - **Xử lý Trạng thái Mạng:** Tích hợp sẵn `Skeleton` mô phỏng đúng khung hình để xử lý độ trễ khởi động lại (cold start 30–50s) của gói Render Free; xử lý độc lập mã lỗi `409 Conflict` khi xảy ra tranh chấp đặt chỗ đồng thời.
   - 📖 **Quy tắc chi tiết:** Tham khảo hướng dẫn phát triển toàn diện tại [FRONTEND_RULES.md](./apps/web/FRONTEND_RULES.md).

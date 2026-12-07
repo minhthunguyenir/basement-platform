@@ -54,6 +54,11 @@ const SECTIONS: NavSection[] = [
     ],
   },
   {
+    code: "D",
+    title: "Bán hàng & thanh toán",
+    items: [{ href: "/pos", label: "Quầy POS", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) }],
+  },
+  {
     code: "E",
     title: "Thư viện",
     items: [

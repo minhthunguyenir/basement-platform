@@ -31,7 +31,7 @@ export class PosController {
   constructor(private readonly pos: PosService) {}
 
   // =========================================================================
-  // 1. Danh mục sản phẩm & tồn kho chi nhánh
+  // 1. Danh mục sản phẩm & trạng thái phục vụ chi nhánh
   // =========================================================================
 
   @Get('products')

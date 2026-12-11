@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PosPageContent } from "@/components/features/pos/PosPageContent";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "Quầy POS · Basement" };
+export const metadata: Metadata = { title: "Quầy bán hàng · Basement" };
 
 export default function PosPage() {
   return (

@@ -10,7 +10,7 @@ export interface VietQrBankConfig {
 
 const DEFAULT_BANK_ID = '970422';
 const DEFAULT_ACCOUNT_NO = '0000000000';
-const DEFAULT_ACCOUNT_NAME = 'BASEMENT STUDY CAFE';
+const DEFAULT_ACCOUNT_NAME = 'BASEMENT';
 const DEFAULT_TEMPLATE = 'compact2';
 const DEFAULT_WEBHOOK_SECRET = 'dev-vietqr-webhook-secret';
 /** Owner mặc định trong seed.sql cho ngữ cảnh RLS khi webhook chạy ở môi trường dev/staging. */

@@ -24,6 +24,19 @@ const optionalQueryBooleanSchema = z.preprocess((value) => {
   return value;
 }, z.boolean().optional());
 
+export const lookupPosCustomerQuerySchema = z
+  .object({
+    phone: z
+      .string()
+      .trim()
+      .transform((value) => value.replace(/[\s.]/g, ''))
+      .refine((value) => /^\+?[0-9]{8,15}$/.test(value), {
+        message: 'Số điện thoại không hợp lệ (cần từ 8 đến 15 chữ số).',
+      }),
+  })
+  .strict();
+export type LookupPosCustomerQuery = z.infer<typeof lookupPosCustomerQuerySchema>;
+
 export const listProductsQuerySchema = z
   .object({
     branchId: uuidSchema,

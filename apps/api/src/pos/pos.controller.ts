@@ -11,6 +11,7 @@ import {
   createProductSchema,
   listOrdersQuerySchema,
   listProductsQuerySchema,
+  lookupPosCustomerQuerySchema,
   payOrderSchema,
   updateProductSchema,
   vietqrWebhookSchema,
@@ -19,6 +20,7 @@ import {
   type CreateProductDto,
   type ListOrdersQuery,
   type ListProductsQuery,
+  type LookupPosCustomerQuery,
   type PayOrderDto,
   type UpdateProductDto,
   type VietQrWebhookDto,
@@ -102,6 +104,20 @@ export class PosController {
     @Body({ schema: updateProductSchema }) body: UpdateProductDto,
   ) {
     return this.pos.updateProduct(user, id, body);
+  }
+
+  @Get('customers/lookup')
+  @RequireRole(STAFF_ROLES)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Tra cứu khách hàng tại quầy bán hàng theo số điện thoại',
+  })
+  @ApiResponse({ status: 200, description: 'Thông tin khách hàng' })
+  @ApiResponse({ status: 400, description: 'Số điện thoại không hợp lệ' })
+  @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy khách hàng với số điện thoại này' })
+  lookupCustomer(@Query({ schema: lookupPosCustomerQuerySchema }) query: LookupPosCustomerQuery) {
+    return this.pos.lookupCustomerByPhone(query);
   }
 
   // =========================================================================

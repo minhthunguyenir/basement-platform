@@ -14,6 +14,8 @@ import { formatVnd } from "../branches/format";
 
 export type CustomerMode = "walk_in" | "session" | "customer";
 
+const PHONE_PATTERN = /^\+?[0-9]{8,15}$/;
+
 interface CartCheckoutPanelProps {
   cart: CartItem[];
   onChangeQuantity: (productId: string, delta: number) => void;
@@ -63,18 +65,29 @@ export function CartCheckoutPanel({
   const totalAmount = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   async function handleLookupCustomer() {
-    if (!lookupInput.trim()) return;
+    const normalized = lookupInput.trim().replace(/[\s.]/g, "");
+    if (!normalized) {
+      onSelectedCustomerChange(null);
+      setLookupError("Vui lòng nhập số điện thoại khách hàng.");
+      return;
+    }
+    if (!PHONE_PATTERN.test(normalized)) {
+      onSelectedCustomerChange(null);
+      setLookupError("Số điện thoại không hợp lệ. Vui lòng nhập 8–15 chữ số.");
+      return;
+    }
     setLookupLoading(true);
     setLookupError(null);
     try {
-      const res = await lookupPosCustomer(lookupInput);
+      const res = await lookupPosCustomer(normalized);
       if (!res.customer) {
         onSelectedCustomerChange(null);
-        setLookupError("Không tìm thấy khách hàng khớp số điện thoại hoặc mã thành viên.");
+        setLookupError("Không tìm thấy khách hàng với số điện thoại này.");
       } else {
         onSelectedCustomerChange(res.customer);
       }
     } catch (error) {
+      onSelectedCustomerChange(null);
       setLookupError(error instanceof Error ? error.message : "Lỗi tra cứu khách hàng.");
     } finally {
       setLookupLoading(false);
@@ -157,21 +170,26 @@ export function CartCheckoutPanel({
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
               <Input
+                type="tel"
+                inputMode="tel"
                 value={lookupInput}
-                onChange={(e) => setLookupInput(e.target.value)}
+                onChange={(e) => {
+                  setLookupInput(e.target.value);
+                  if (lookupError) setLookupError(null);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
                     void handleLookupCustomer();
                   }
                 }}
-                placeholder="SĐT hoặc mã BSM-..."
-                aria-label="Tra cứu khách hàng"
+                placeholder="Nhập SĐT khách hàng..."
+                aria-label="Số điện thoại khách hàng"
                 className="h-9 text-xs"
               />
               <Button
                 variant="outline"
-                disabled={lookupLoading || !lookupInput.trim()}
+                disabled={lookupLoading}
                 onClick={() => void handleLookupCustomer()}
                 className="h-9 shrink-0 px-3 text-xs"
               >
@@ -183,12 +201,11 @@ export function CartCheckoutPanel({
               <div className="flex items-center justify-between gap-2 rounded-[4px] border border-available bg-white px-3 py-2 text-xs">
                 <div className="flex flex-col">
                   <span className="font-semibold text-ink">
-                    {selectedCustomer.fullName ?? selectedCustomer.memberCode}
+                    {selectedCustomer.fullName ?? "Khách hàng"}
                   </span>
-                  <span className="font-mono text-neutral-600">
-                    {selectedCustomer.memberCode}
-                    {selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}
-                  </span>
+                  {selectedCustomer.phone && (
+                    <span className="font-mono text-neutral-600">{selectedCustomer.phone}</span>
+                  )}
                 </div>
                 <button
                   type="button"

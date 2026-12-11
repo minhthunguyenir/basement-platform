@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { Prisma } from '@prisma/client';
+import { customerSelect, toCustomerView, type CustomerView } from '../accounts/account-view';
 import { defaultOrganizationId } from '../auth/default-organization';
 import { RlsContextService } from '../auth/rls-context.service';
 import type { AuthUser } from '../auth/auth.types';
@@ -22,6 +23,7 @@ import type {
   CreateProductDto,
   ListOrdersQuery,
   ListProductsQuery,
+  LookupPosCustomerQuery,
   PayOrderDto,
   ProductCategory,
   UpdateProductDto,
@@ -409,6 +411,22 @@ export class PosService {
       }
       return views;
     });
+  }
+
+  async lookupCustomerByPhone(query: LookupPosCustomerQuery): Promise<{ customer: CustomerView }> {
+    const row = await this.rls.run((tx) =>
+      tx.users.findFirst({
+        where: {
+          deleted_at: null,
+          phone: query.phone,
+        },
+        select: customerSelect,
+      }),
+    );
+    if (!row) {
+      throw new NotFoundException('Không tìm thấy khách hàng với số điện thoại này.');
+    }
+    return { customer: toCustomerView(row) };
   }
 
   async createProduct(user: AuthUser, dto: CreateProductDto): Promise<PosProductView> {

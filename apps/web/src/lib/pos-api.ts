@@ -1,5 +1,4 @@
 import { apiFetch } from "@/lib/api-client";
-import { toCustomerLookup } from "@/lib/customer-lookup";
 import type { CustomerLookupResponse } from "@/types/accounts";
 import type {
   CreateOrderPayload,
@@ -81,11 +80,8 @@ export function fetchActiveSeatSessions(branchId: string): Promise<SeatSession[]
   return apiFetch<SeatSession[]>(`/branches/${branchId}/seat-sessions/active`);
 }
 
-export function lookupPosCustomer(raw: string): Promise<CustomerLookupResponse> {
-  const lookup = toCustomerLookup(raw);
-  if (!lookup) {
-    return Promise.resolve({ customer: null });
-  }
-  const qs = new URLSearchParams(lookup);
-  return apiFetch<CustomerLookupResponse>(`/customers/lookup?${qs.toString()}`);
+export function lookupPosCustomer(phone: string): Promise<CustomerLookupResponse> {
+  const normalized = phone.trim().replace(/[\s.]/g, "");
+  const qs = new URLSearchParams({ phone: normalized });
+  return apiFetch<CustomerLookupResponse>(`/pos/customers/lookup?${qs.toString()}`);
 }

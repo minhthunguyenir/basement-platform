@@ -429,7 +429,7 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
       {cancellingOrder && (
         <Dialog
           title="Hủy đơn hàng chưa thanh toán"
-          meta={cancellingOrder.invoiceCode ?? cancellingOrder.id.slice(0, 8).toUpperCase()}
+          meta={cancellingOrder.invoiceCode ?? undefined}
           onClose={() => setCancellingOrder(null)}
           className="max-w-md"
         >

@@ -50,7 +50,6 @@ export function LoanReturnModal({ loan, onClose }: { loan: LoanItem; onClose: ()
       <form onSubmit={submit} className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto border border-hairline bg-blueprint p-6">
         <div className="flex items-baseline justify-between border-b border-hairline pb-3">
           <h2 className="text-lg font-bold">Xác nhận trả sách</h2>
-          <span className="font-mono text-xs text-neutral-600">/ PATCH return</span>
         </div>
 
         <div className="border border-hairline bg-white p-3 text-sm">

@@ -66,7 +66,6 @@ export function BookFormModal({ book, onClose }: BookFormModalProps) {
       <form onSubmit={submit} className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto border border-hairline bg-blueprint p-6">
         <div className="flex items-baseline justify-between border-b border-hairline pb-3">
           <h2 className="text-lg font-bold">{book ? "Sửa đầu sách" : "Thêm đầu sách"}</h2>
-          <span className="font-mono text-xs text-neutral-600">/ {book ? "PATCH" : "POST"} books</span>
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">

@@ -53,7 +53,6 @@ export function LoanDetailModal({ loanId, initial, onClose }: { loanId: string; 
       <div className="flex max-h-full w-full max-w-2xl flex-col gap-4 overflow-y-auto border border-hairline bg-blueprint p-6">
         <div className="flex items-baseline justify-between border-b border-hairline pb-3">
           <h2 className="text-lg font-bold">Chi tiết phiếu mượn</h2>
-          <span className="font-mono text-xs text-neutral-600">/ {loan.id.slice(0, 8)}</span>
         </div>
 
         <Section title="Độc giả">
@@ -94,7 +93,6 @@ export function LoanDetailModal({ loanId, initial, onClose }: { loanId: string; 
             <Row label="Phiên ngồi">
               {SEATING_TYPE_LABELS[loan.seatSession.seatingType]} · vào lúc{" "}
               <span className="font-mono text-xs">{formatDateTime(loan.seatSession.startedAt)}</span>
-              <span className="font-mono text-xs text-neutral-600"> · #{loan.seatSession.id.slice(0, 8)}</span>
             </Row>
           )}
           <Row label="Lập phiếu">

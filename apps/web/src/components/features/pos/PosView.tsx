@@ -270,12 +270,12 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ D · Quầy bán hàng POS</p>
-          <h1 className="text-2xl font-bold text-ink">Quầy bán hàng POS & VietQR</h1>
+          <p className="font-mono text-xs text-neutral-600">/ D · Quầy bán hàng</p>
+          <h1 className="text-2xl font-bold text-ink">Quầy bán hàng</h1>
         </div>
 
         {/* Chuyển Tab: Bán hàng / Đơn trong ca */}
-        <div className="flex gap-2" role="tablist" aria-label="Chế độ quầy POS">
+        <div className="flex gap-2" role="tablist" aria-label="Chế độ quầy bán hàng">
           <button
             type="button"
             role="tab"
@@ -288,7 +288,7 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
                 : "border-hairline bg-white text-neutral-600 hover:bg-concrete hover:text-ink",
             )}
           >
-            Bán hàng (POS)
+            Bán hàng
           </button>
           <button
             type="button"
@@ -302,7 +302,7 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
                 : "border-hairline bg-white text-neutral-600 hover:bg-concrete hover:text-ink",
             )}
           >
-            <span>Đơn hàng trong ca</span>
+            <span>Lịch sử bán hàng</span>
             {pendingCount > 0 && (
               <Badge variant="signal" className="font-mono text-[10px]">
                 {pendingCount}

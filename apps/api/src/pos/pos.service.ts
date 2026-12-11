@@ -353,7 +353,7 @@ function extractTransferReferences(rawContent: string): string[] {
 
 /**
  * D. Quầy bán hàng POS & Thanh toán VietQR.
- * - Quản lý sản phẩm & tồn kho chi nhánh (`products`, `branch_products`)
+ * - Quản lý sản phẩm & trạng thái phục vụ chi nhánh (`products`, `branch_products`)
  * - Quản lý đơn hàng (`orders`, `order_items`, `invoices`)
  * - Thu tiền mặt, tạo mã VietQR, xác nhận thủ công & webhook đối soát tự động (`payments`)
  */
@@ -366,7 +366,7 @@ export class PosService {
   ) {}
 
   // =========================================================================
-  // 1. Danh mục sản phẩm & tồn kho chi nhánh
+  // 1. Danh mục sản phẩm & trạng thái phục vụ chi nhánh
   // =========================================================================
 
   async listProducts(user: AuthUser, query: ListProductsQuery): Promise<PosProductView[]> {

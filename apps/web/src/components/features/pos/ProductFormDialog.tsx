@@ -84,7 +84,7 @@ export function ProductFormDialog({ branchId, branchLabel, product, onClose, onS
 
   return (
     <Dialog
-      title={isEditing ? "Cập nhật món & trạng thái phục vụ" : "Thêm món POS mới"}
+      title={isEditing ? "Cập nhật món & trạng thái phục vụ" : "Thêm món mới"}
       meta={branchLabel}
       onClose={onClose}
     >

@@ -165,7 +165,6 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
   }
 
   function handleAddToCart(product: PosProduct) {
-    if (!product.isAvailable) return;
     setSubmitError(null);
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);

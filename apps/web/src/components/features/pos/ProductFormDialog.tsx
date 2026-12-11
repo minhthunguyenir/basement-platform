@@ -8,7 +8,6 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { createPosProduct, updatePosProduct } from "@/lib/pos-api";
-import { cn } from "@/lib/utils";
 import type { PosProduct, ProductCategory } from "@/types/pos";
 
 interface ProductFormDialogProps {
@@ -27,7 +26,6 @@ export function ProductFormDialog({ branchId, branchLabel, product, onClose, onS
   const [branchPrice, setBranchPrice] = useState(
     product?.branchPrice !== null && product?.branchPrice !== undefined ? String(product.branchPrice) : "",
   );
-  const [isAvailable, setIsAvailable] = useState(product?.isAvailable ?? true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const mutation = useMutation({
@@ -52,14 +50,14 @@ export function ProductFormDialog({ branchId, branchLabel, product, onClose, onS
           defaultPrice: parsedDefaultPrice,
           branchId,
           price: parsedBranchPrice,
-          isAvailable,
+          isAvailable: true,
         });
       }
 
       const payload: Parameters<typeof updatePosProduct>[1] = {
         branchId,
         price: parsedBranchPrice,
-        isAvailable,
+        isAvailable: true,
       };
       if (name.trim() !== product.name) payload.name = name.trim();
       if (category !== product.category) payload.category = category;
@@ -84,7 +82,7 @@ export function ProductFormDialog({ branchId, branchLabel, product, onClose, onS
 
   return (
     <Dialog
-      title={isEditing ? "Cập nhật món & trạng thái phục vụ" : "Thêm món mới"}
+      title={isEditing ? "Cập nhật món" : "Thêm món mới"}
       meta={branchLabel}
       onClose={onClose}
     >
@@ -138,34 +136,6 @@ export function ProductFormDialog({ branchId, branchLabel, product, onClose, onS
             className="font-mono"
           />
         </Field>
-
-        {/* Công tắc bật/tắt trạng thái Còn món / Tạm hết */}
-        <div className="flex items-center justify-between gap-3 rounded-[4px] border border-hairline bg-white p-3.5">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-semibold text-ink">Trạng thái phục vụ tại chi nhánh</span>
-            <span className="text-xs text-neutral-600">
-              {isAvailable ? "Đang phục vụ (Còn món)" : "Tạm hết nguyên liệu — không cho phép thêm vào đơn"}
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isAvailable}
-            onClick={() => setIsAvailable((prev) => !prev)}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors",
-              isAvailable
-                ? "border-available bg-available text-white"
-                : "border-signal bg-white text-signal",
-            )}
-          >
-            <span
-              className={cn("h-2 w-2 rounded-full", isAvailable ? "bg-white" : "bg-signal")}
-              aria-hidden="true"
-            />
-            {isAvailable ? "Còn món" : "Tạm hết"}
-          </button>
-        </div>
 
         {errorMessage && (
           <p role="alert" className="rounded-[4px] border border-signal bg-white p-3 text-xs text-signal">

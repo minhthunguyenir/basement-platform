@@ -67,7 +67,7 @@ export function VietQrPaymentDialog({ order, vietqr, onClose, onPaid }: VietQrPa
   return (
     <Dialog
       title="Thanh toán chuyển khoản VietQR"
-      meta={order.invoiceCode ?? order.id.slice(0, 8).toUpperCase()}
+      meta={order.invoiceCode ?? undefined}
       onClose={onClose}
       className="max-w-lg"
     >

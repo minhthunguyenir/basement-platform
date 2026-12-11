@@ -12,7 +12,6 @@ export function LoanTypeBadge({ loan }: { loan: Pick<LoanItem, "loanType" | "sea
       title={inPlace && loan.seatSession ? SEATING_TYPE_LABELS[loan.seatSession.seatingType] : undefined}
     >
       {LOAN_TYPE_LABELS[loan.loanType]}
-      {inPlace && loan.seatSession ? ` · #${loan.seatSession.id.slice(0, 4)}` : ""}
     </span>
   );
 }

@@ -158,7 +158,6 @@ export function LoanCreateModal({
       <form onSubmit={submit} className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto border border-hairline bg-blueprint p-6">
         <div className="flex items-baseline justify-between border-b border-hairline pb-3">
           <h2 className="text-lg font-bold">Lập phiếu mượn</h2>
-          <span className="font-mono text-xs text-neutral-600">/ POST book-loans</span>
         </div>
 
         <fieldset className="flex flex-col gap-1 text-sm font-semibold">

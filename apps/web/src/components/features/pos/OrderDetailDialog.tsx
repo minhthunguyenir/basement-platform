@@ -30,7 +30,7 @@ export function OrderDetailDialog({ orderId, onClose, onReopenQr, onCancelOrder 
   return (
     <Dialog
       title="Chi tiết đơn hàng"
-      meta={order?.invoiceCode ?? orderId.slice(0, 8).toUpperCase()}
+      meta={order?.invoiceCode ?? undefined}
       onClose={onClose}
       className="max-w-2xl"
     >

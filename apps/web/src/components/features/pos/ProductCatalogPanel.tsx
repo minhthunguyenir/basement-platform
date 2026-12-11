@@ -19,10 +19,6 @@ const CATEGORY_LABELS: Record<ProductCategory, string> = {
   food: "ĐỒ ĂN",
 };
 
-function shortSku(id: string): string {
-  return `SKU-${id.slice(0, 6).toUpperCase()}`;
-}
-
 interface ProductCatalogPanelProps {
   products: PosProduct[] | undefined;
   isLoading: boolean;
@@ -58,8 +54,7 @@ export function ProductCatalogPanel({
   const visibleProducts = (products ?? []).filter((product) => {
     if (category !== "all" && product.category !== category) return false;
     if (!normalizedQuery) return true;
-    const sku = shortSku(product.id).toLowerCase();
-    return product.name.toLowerCase().includes(normalizedQuery) || sku.includes(normalizedQuery);
+    return product.name.toLowerCase().includes(normalizedQuery);
   });
 
   return (
@@ -82,7 +77,7 @@ export function ProductCatalogPanel({
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Tìm theo tên món hoặc mã SKU..."
+          placeholder="Tìm theo tên món..."
           aria-label="Tìm sản phẩm"
           className="sm:max-w-xs"
         />
@@ -134,23 +129,19 @@ export function ProductCatalogPanel({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visibleProducts.map((product) => {
             const inCart = cartQuantities[product.id] ?? 0;
-            const unavailable = !product.isAvailable;
 
             return (
               <article
                 key={product.id}
                 className={cn(
                   "flex flex-col justify-between gap-3 rounded-[4px] border p-3.5 transition-colors",
-                  unavailable
-                    ? "border-hairline bg-concrete/70 opacity-75"
-                    : inCart > 0
-                      ? "border-signal bg-white"
-                      : "border-hairline bg-blueprint/60 hover:bg-white",
+                  inCart > 0
+                    ? "border-signal bg-white"
+                    : "border-hairline bg-blueprint/60 hover:bg-white",
                 )}
               >
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-neutral-600">{shortSku(product.id)}</span>
+                  <div className="flex items-center gap-2">
                     <Badge variant={product.category === "drink" ? "ink" : "neutral"} className="font-mono text-[10px]">
                       {CATEGORY_LABELS[product.category]}
                     </Badge>
@@ -158,20 +149,16 @@ export function ProductCatalogPanel({
                   <h3 className="text-sm font-semibold text-ink line-clamp-2">{product.name}</h3>
                   <div className="flex items-baseline justify-between gap-2 pt-1">
                     <span className="font-mono text-base font-bold text-ink">{formatVnd(product.price)}</span>
-                    <span className={cn("font-mono text-xs font-semibold", unavailable ? "text-signal" : "text-available")}>
-                      {unavailable ? "Tạm hết" : "Còn món"}
-                    </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
                   <Button
                     variant={inCart > 0 ? "primary" : "outline"}
-                    disabled={unavailable}
                     onClick={() => onAddToCart(product)}
                     className="h-9 flex-1 px-3 text-xs"
                   >
-                    {unavailable ? "Tạm hết" : inCart > 0 ? `+ Thêm (${inCart})` : "+ Thêm vào giỏ"}
+                    {inCart > 0 ? `+ Thêm (${inCart})` : "+ Thêm vào giỏ"}
                   </Button>
                   {isManager && (
                     <button

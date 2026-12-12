@@ -313,6 +313,46 @@ describe('Phân hệ C: bảng giá và gói tháng (e2e)', () => {
       ]);
     });
 
+    it('bán gói bằng VietQR: tạo mã trước (chưa ghi DB), nhận tiền rồi bán với đúng mã hóa đơn đó', async () => {
+      const quote = (
+        await api()
+          .post(`/branches/${BRANCH_P1}/memberships/vietqr`)
+          .set(as(STAFF_P1))
+          .send({ customerId: CUST, planId: PLAN })
+          .expect(200)
+      ).body;
+      expect(quote.invoiceCode).toMatch(/^HD-\d{6}-[2-9A-Z]{6}$/);
+      const reference = quote.invoiceCode.replaceAll('-', '');
+      expect(quote.vietqr).toMatchObject({ amount: 500000, transferContent: reference });
+      expect(quote.vietqr.qrUrl).toContain(`amount=500000&addInfo=${reference}`);
+      const { rows } = await db.query('SELECT count(*)::int AS n FROM memberships WHERE customer_id = $1', [CUST]);
+      expect(rows[0].n).toBe(0);
+
+      // Mã hóa đơn của VietQR chỉ đi với chuyển khoản.
+      await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash', invoiceCode: quote.invoiceCode }).expect(400);
+      await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'bank_transfer', invoiceCode: 'HD-1' }).expect(400);
+
+      const sold = (
+        await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'bank_transfer', invoiceCode: quote.invoiceCode }).expect(201)
+      ).body;
+      expect(sold.invoice).toMatchObject({
+        code: quote.invoiceCode,
+        status: 'paid',
+        payments: [{ method: 'bank_transfer', amount: 500000, status: 'confirmed', transferReference: reference }],
+      });
+      // Đã có gói: không tạo mã VietQR mới.
+      await api()
+        .post(`/branches/${BRANCH_P1}/memberships/vietqr`)
+        .set(as(STAFF_P1))
+        .send({ customerId: CUST, planId: PLAN })
+        .expect(409);
+      await api()
+        .post(`/branches/${BRANCH_P1}/memberships/vietqr`)
+        .set(as(CUST))
+        .send({ customerId: CUST, planId: PLAN })
+        .expect(403);
+    });
+
     it('khách đang có gói (kể cả hết hạn hôm nay) thì không bán thêm; gói hết hạn hôm qua thì bán được', async () => {
       await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(201);
       const again = await sell(STAFF_P1, { customerId: CUST, planId: PLAN, method: 'cash' }).expect(409);

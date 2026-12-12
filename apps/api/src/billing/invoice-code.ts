@@ -23,3 +23,6 @@ export function generateInvoiceCode(at: Date): string {
 export function transferReferenceOf(invoiceCode: string): string {
   return invoiceCode.replaceAll('-', '');
 }
+
+/** Dạng mã hóa đơn do generateInvoiceCode sinh ra (dùng khi quầy gửi lại mã đã cấp cho QR). */
+export const INVOICE_CODE_PATTERN = /^HD-\d{6}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;

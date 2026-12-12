@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -6,7 +6,12 @@ import type { AuthUser } from '../auth/auth.types';
 import { RequireRole } from '../authorization/require-role.decorator';
 import { STAFF_ROLES } from '../authorization/roles';
 import { idSchema } from '../seat-sessions/seat-sessions.schemas';
-import { sellMembershipSchema, type SellMembershipDto } from './memberships.schemas';
+import {
+  membershipQuoteSchema,
+  sellMembershipSchema,
+  type MembershipQuoteDto,
+  type SellMembershipDto,
+} from './memberships.schemas';
 import { MembershipsService } from './memberships.service';
 
 @ApiTags('memberships')
@@ -37,6 +42,33 @@ export class MembershipsController {
     return this.memberships.listForCustomer(customerId);
   }
 
+  @Post('branches/:branchId/memberships/vietqr')
+  @RequireRole(STAFF_ROLES, { branchParam: 'branchId' })
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Mã VietQR để khách chuyển khoản trước khi bán gói',
+    description:
+      'Kiểm tra như khi bán, cấp sẵn mã hóa đơn và trả mã VietQR (nội dung chuyển khoản = mã hóa đơn bỏ dấu ' +
+      'gạch). Chưa ghi gì vào DB. Nhận tiền xong thì gọi POST /branches/:branchId/memberships với ' +
+      '`method: "bank_transfer"` và `invoiceCode` này.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['customerId', 'planId'],
+      properties: { customerId: { type: 'string', format: 'uuid' }, planId: { type: 'string', format: 'uuid' } },
+    },
+  })
+  @ApiResponse({ status: 200, description: '`{ invoiceCode, vietqr }`' })
+  @ApiResponse({ status: 409, description: 'Khách vãng lai, khách còn gói chưa hết hạn, hoặc gói 0 ₫' })
+  quoteVietQr(
+    @CurrentUser() user: AuthUser,
+    @Param('branchId', { schema: idSchema }) branchId: string,
+    @Body({ schema: membershipQuoteSchema }) body: MembershipQuoteDto,
+  ) {
+    return this.memberships.quoteVietQr(user, branchId, body);
+  }
+
   @Post('branches/:branchId/memberships')
   @RequireRole(STAFF_ROLES, { branchParam: 'branchId' })
   @ApiOperation({
@@ -53,6 +85,7 @@ export class MembershipsController {
         customerId: { type: 'string', format: 'uuid' },
         planId: { type: 'string', format: 'uuid' },
         method: { type: 'string', enum: ['cash', 'bank_transfer'] },
+        invoiceCode: { type: 'string', example: 'HD-261212-ABC234', description: 'Mã đã cấp khi tạo mã VietQR' },
       },
     },
   })

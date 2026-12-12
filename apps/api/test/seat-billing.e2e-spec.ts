@@ -284,6 +284,79 @@ describe('Phân hệ C: tính tiền khi check-out (e2e)', () => {
     expect(rows[0].n).toBe(1);
   });
 
+  it('VietQR: tạo mã giữ lần chuyển khoản chờ, gọi lại trả đúng mã, xác nhận dùng lại lần chờ đó', async () => {
+    const { invoice } = await closedSession('laptop', '2026-12-01T10:00:00+07:00', '2026-12-01T11:00:00+07:00');
+    const first = (await api().post(`/invoices/${invoice.id}/vietqr`).set(as(STAFF_B1)).expect(200)).body;
+    const reference = invoice.code.replaceAll('-', '');
+    expect(first.vietqr).toMatchObject({ amount: 7000, transferContent: reference });
+    expect(first.vietqr.qrUrl).toMatch(/^https:\/\/img\.vietqr\.io\/image\/.+\.png\?amount=7000&addInfo=/);
+    expect(first.vietqr.qrUrl).toContain(`addInfo=${reference}`);
+    expect(first.invoice).toMatchObject({
+      status: 'unpaid',
+      payments: [{ method: 'bank_transfer', amount: 7000, status: 'pending', transferReference: reference }],
+    });
+
+    const again = (await api().post(`/invoices/${invoice.id}/vietqr`).set(as(STAFF_B1)).expect(200)).body;
+    expect(again.vietqr.transferContent).toBe(reference);
+
+    const paid = (
+      await api().post(`/invoices/${invoice.id}/payments`).set(as(STAFF_B1)).send({ method: 'bank_transfer' }).expect(200)
+    ).body;
+    expect(paid.status).toBe('paid');
+    expect(paid.payments).toMatchObject([
+      { method: 'bank_transfer', amount: 7000, status: 'confirmed', transferReference: reference },
+    ]);
+    const { rows } = await db.query('SELECT count(*)::int AS n FROM payments WHERE invoice_id = $1', [invoice.id]);
+    expect(rows[0].n).toBe(1);
+    await api().post(`/invoices/${invoice.id}/vietqr`).set(as(STAFF_B1)).expect(409);
+  });
+
+  it('đã tạo VietQR nhưng khách trả tiền mặt: hủy lần chuyển khoản chờ, ghi tiền mặt', async () => {
+    const { invoice } = await closedSession('laptop', '2026-12-01T10:00:00+07:00', '2026-12-01T11:00:00+07:00');
+    await api().post(`/invoices/${invoice.id}/vietqr`).set(as(STAFF_B1)).expect(200);
+    const paid = (
+      await api().post(`/invoices/${invoice.id}/payments`).set(as(STAFF_B1)).send({ method: 'cash' }).expect(200)
+    ).body;
+    expect(paid.payments).toMatchObject([
+      { method: 'bank_transfer', status: 'cancelled' },
+      { method: 'cash', amount: 7000, status: 'confirmed', transferReference: null },
+    ]);
+    const { rows } = await db.query(
+      `SELECT cancelled_by, cancel_reason FROM payments WHERE invoice_id = $1 AND status = 'cancelled'`,
+      [invoice.id],
+    );
+    expect(rows).toEqual([{ cancelled_by: STAFF_B1, cancel_reason: 'Khách trả tiền mặt.' }]);
+  });
+
+  it('đơn canteen của phiên chưa trả: cảnh báo ở phiên và hóa đơn; hóa đơn canteen không thu ở quầy check-in', async () => {
+    const opened = (await checkIn(STAFF_B1, BRANCH_B1, { seatingType: 'laptop', memberCode: 'E2EB-C' })).body;
+    expect(opened.unpaidOrders).toEqual({ count: 0, amount: 0 });
+    const order = await db.query(
+      `INSERT INTO orders (organization_id, branch_id, seat_session_id, customer_id, status, created_by)
+       VALUES ($1, $2, $3, $4, 'open', $5) RETURNING id`,
+      [ORG_B, BRANCH_B1, opened.id, CUST, STAFF_B1],
+    );
+    const orderInvoice = await db.query(
+      `INSERT INTO invoices (organization_id, branch_id, customer_id, order_id, code, order_amount, total_amount, created_by)
+       VALUES ($1, $2, $3, $4, 'HD-E2E-CANTEEN1', 45000, 45000, $5) RETURNING id`,
+      [ORG_B, BRANCH_B1, CUST, order.rows[0].id, STAFF_B1],
+    );
+
+    const active = (await api().get(`/branches/${BRANCH_B1}/seat-sessions/active`).set(as(STAFF_B1)).expect(200)).body;
+    expect(active[0].unpaidOrders).toEqual({ count: 1, amount: 45000 });
+
+    const closed = (await api().post(`/seat-sessions/${opened.id}/check-out`).set(as(STAFF_B1)).expect(200)).body;
+    expect(closed.invoice.seatSession.unpaidOrders).toEqual({ count: 1, amount: 45000 });
+
+    const unpaid = (await api().get(`/branches/${BRANCH_B1}/invoices/unpaid`).set(as(STAFF_B1)).expect(200)).body;
+    expect(unpaid.map((i: { id: string }) => i.id)).toEqual([closed.invoice.id]);
+
+    const canteenId = orderInvoice.rows[0].id;
+    const refused = await api().post(`/invoices/${canteenId}/payments`).set(as(STAFF_B1)).send({ method: 'cash' }).expect(400);
+    expect(refused.body.message).toBe('Hóa đơn canteen thu ở Quầy bán hàng.');
+    await api().post(`/invoices/${canteenId}/vietqr`).set(as(STAFF_B1)).expect(400);
+  });
+
   it('phương thức thu tiền sai: 400', async () => {
     const { invoice } = await closedSession('laptop', '2026-12-01T10:00:00+07:00', '2026-12-01T11:00:00+07:00');
     await api().post(`/invoices/${invoice.id}/payments`).set(as(STAFF_B1)).send({ method: 'card' }).expect(400);
@@ -363,18 +436,21 @@ describe('Phân hệ C: tính tiền khi check-out (e2e)', () => {
     it('nhân viên chi nhánh khác (cùng tổ chức): không xem, không thu tiền, không xem danh sách', async () => {
       await api().get(`/invoices/${invoiceId}`).set(as(STAFF_B2)).expect(404);
       await api().post(`/invoices/${invoiceId}/payments`).set(as(STAFF_B2)).send({ method: 'cash' }).expect(404);
+      await api().post(`/invoices/${invoiceId}/vietqr`).set(as(STAFF_B2)).expect(404);
       await api().get(`/branches/${BRANCH_B1}/invoices/unpaid`).set(as(STAFF_B2)).expect(403);
     });
 
     it('nhân viên tổ chức khác: không thấy hóa đơn', async () => {
       await api().get(`/invoices/${invoiceId}`).set(as(STAFF_X)).expect(404);
       await api().post(`/invoices/${invoiceId}/payments`).set(as(STAFF_X)).send({ method: 'cash' }).expect(404);
+      await api().post(`/invoices/${invoiceId}/vietqr`).set(as(STAFF_X)).expect(404);
       await api().get(`/branches/${BRANCH_B1}/invoices/unpaid`).set(as(STAFF_X)).expect(403);
     });
 
-    it('khách hàng: bị chặn 403 ở cả 3 route, kể cả hóa đơn của chính mình', async () => {
+    it('khách hàng: bị chặn 403 ở mọi route hóa đơn, kể cả hóa đơn của chính mình', async () => {
       await api().get(`/invoices/${invoiceId}`).set(as(CUST)).expect(403);
       await api().post(`/invoices/${invoiceId}/payments`).set(as(CUST)).send({ method: 'cash' }).expect(403);
+      await api().post(`/invoices/${invoiceId}/vietqr`).set(as(CUST)).expect(403);
       await api().get(`/branches/${BRANCH_B1}/invoices/unpaid`).set(as(CUST)).expect(403);
       const { rows } = await db.query('SELECT status FROM invoices WHERE id = $1', [invoiceId]);
       expect(rows[0].status).toBe('unpaid');
@@ -389,6 +465,7 @@ describe('Phân hệ C: tính tiền khi check-out (e2e)', () => {
     it('chưa đăng nhập: 401', async () => {
       await api().get(`/invoices/${invoiceId}`).expect(401);
       await api().post(`/invoices/${invoiceId}/payments`).send({ method: 'cash' }).expect(401);
+      await api().post(`/invoices/${invoiceId}/vietqr`).expect(401);
     });
   });
 });

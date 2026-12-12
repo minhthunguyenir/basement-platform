@@ -269,7 +269,6 @@ function PosBranchWorkspace({ user, branchId, branchCode, branchLabel, branchTab
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ D · Quầy bán hàng</p>
           <h1 className="text-2xl font-bold text-ink">Quầy bán hàng</h1>
         </div>
 

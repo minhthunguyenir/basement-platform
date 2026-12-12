@@ -165,7 +165,6 @@ export function BooksCatalogView() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Thư viện</p>
           <h1 className="text-2xl font-bold">Danh mục đầu sách</h1>
         </div>
         {canManage && <Button onClick={() => setFormBook("new")}>+ Thêm đầu sách</Button>}

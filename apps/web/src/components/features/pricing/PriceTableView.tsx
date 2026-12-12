@@ -39,7 +39,6 @@ export function PriceTableView({ user }: { user: CurrentUser }) {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-xs text-neutral-600">/ Giá / Bảng giá</p>
         <h1 className="text-2xl font-bold">Bảng giá ngồi theo giờ</h1>
         <p className="max-w-2xl text-sm text-neutral-600">
           Tiền ngồi = đơn giá × thời gian thực tế trong từng khung giờ, cộng lại rồi làm tròn lên bội số 1.000 ₫.

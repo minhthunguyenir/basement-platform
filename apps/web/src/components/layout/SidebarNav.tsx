@@ -18,52 +18,46 @@ interface NavItem {
 }
 
 interface NavSection {
-  /** Mã phân hệ trong đề cương (A–I). */
-  code: string;
   title: string;
   items: NavItem[];
 }
 
 const loggedIn = ({ loggedIn }: { loggedIn: boolean }) => loggedIn;
+const staff = ({ user }: { user: CurrentUser | undefined }) => hasAnyRole(user, STAFF_ROLES);
 
-/** Xếp theo thứ tự phân hệ A → I. Phân hệ chưa có trang thì chưa có mục. */
+/**
+ * Nhóm theo công việc, không theo phân hệ trong đề cương. Trang con (vd. /counter/customers) nằm cùng nhóm
+ * với trang cha, để sidebar khớp với breadcrumbs.
+ */
 const SECTIONS: NavSection[] = [
   {
-    code: "A",
-    title: "Tài khoản & chi nhánh",
-    items: [
-      { href: "/branches", label: "Chi nhánh" },
-      { href: "/accounts", label: "Tài khoản nhân viên", show: ({ user }) => hasAnyRole(user, MANAGER_ROLES) },
-      { href: "/counter/customers", label: "Tạo tài khoản khách", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
-    ],
-  },
-  {
-    code: "B",
     title: "Chỗ trống",
     items: [
       { href: "/occupancy", label: "Chỗ trống các chi nhánh" },
-      { href: "/counter", label: "Quầy check-in", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+      { href: "/branches", label: "Chi nhánh" },
     ],
   },
   {
-    code: "C",
-    title: "Giá & gói tháng",
+    title: "Quầy",
     items: [
-      { href: "/pricing", label: "Bảng giá", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
-      { href: "/counter/memberships", label: "Bán gói tháng", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) },
+      { href: "/counter", label: "Check-in / Check-out", show: staff },
+      { href: "/counter/customers", label: "Tạo tài khoản khách", show: staff },
+      { href: "/counter/memberships", label: "Bán gói tháng", show: staff },
+      { href: "/pos", label: "Quầy bán hàng", show: staff },
     ],
   },
   {
-    code: "D",
-    title: "Bán hàng & thanh toán",
-    items: [{ href: "/pos", label: "Quầy bán hàng", show: ({ user }) => hasAnyRole(user, STAFF_ROLES) }],
-  },
-  {
-    code: "E",
     title: "Thư viện",
     items: [
       { href: "/books", label: "Thư viện sách", show: loggedIn },
       { href: "/loans", label: "Mượn / Trả sách", show: loggedIn },
+    ],
+  },
+  {
+    title: "Quản lý",
+    items: [
+      { href: "/accounts", label: "Tài khoản nhân viên", show: ({ user }) => hasAnyRole(user, MANAGER_ROLES) },
+      { href: "/pricing", label: "Bảng giá", show: staff },
     ],
   },
 ];
@@ -95,9 +89,9 @@ export function SidebarNav({ pathname, onNavigate }: { pathname: string; onNavig
   return (
     <nav aria-label="Điều hướng chính" className="flex flex-col gap-5 p-4">
       {sections.map((section) => (
-        <div key={section.code} className="flex flex-col gap-1">
-          <p className="px-3 pb-1 font-mono text-[11px] text-neutral-600">
-            / {section.code} · {section.title}
+        <div key={section.title} className="flex flex-col gap-1">
+          <p className="mx-3 mb-1 border-b border-hairline pb-1.5 font-mono text-[11px] font-semibold tracking-wider text-ink uppercase">
+            {section.title}
           </p>
           <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {

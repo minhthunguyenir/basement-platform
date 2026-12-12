@@ -62,7 +62,6 @@ export function ChangePasswordForm() {
   return (
     <form onSubmit={submit} className="flex w-full max-w-lg flex-col gap-4 border border-hairline bg-white p-5 sm:p-6">
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-xs text-neutral-600">/ Tài khoản / Đổi mật khẩu</p>
         <h1 className="text-2xl font-bold">Đổi mật khẩu</h1>
         <p className="text-sm text-neutral-600">
           Đăng nhập bằng <span className="font-mono">{me.data.email ?? me.data.phone}</span>. Nên đổi mật khẩu ban đầu

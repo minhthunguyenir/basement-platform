@@ -95,7 +95,6 @@ export function AccountsView({ user }: { user: CurrentUser }) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Tài khoản</p>
           <h1 className="text-2xl font-bold">Tài khoản nhân viên</h1>
           <p className="max-w-2xl text-sm text-neutral-600">
             {owner

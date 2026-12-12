@@ -50,7 +50,6 @@ export function BranchesView() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Chi nhánh</p>
           <h1 className="text-2xl font-bold">Chi nhánh</h1>
           <p className="text-sm text-neutral-600">Chỗ trống = sức chứa − số khách đang ngồi.</p>
         </div>

@@ -26,7 +26,6 @@ export function OccupancyDashboard() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Chỗ trống</p>
           <h1 className="text-2xl font-bold">Chỗ trống các chi nhánh</h1>
           {occupancy.data && (
             <p className="text-sm text-neutral-600">

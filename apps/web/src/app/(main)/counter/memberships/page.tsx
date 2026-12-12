@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Bán gói tháng · Basement" };
 export default function CounterMembershipsPage() {
   return (
     <div className="flex flex-col gap-4">
-      <Breadcrumbs items={[{ label: "Quầy check-in", href: "/counter" }, { label: "Bán gói tháng" }]} />
+      <Breadcrumbs items={[{ label: "Check-in / Check-out", href: "/counter" }, { label: "Bán gói tháng" }]} />
       {/* Đọc ?branch= trên URL (useSearchParams), nên cần Suspense. */}
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <MembershipSalePageContent />

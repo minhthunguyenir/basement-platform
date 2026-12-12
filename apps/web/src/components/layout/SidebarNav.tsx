@@ -40,7 +40,7 @@ const SECTIONS: NavSection[] = [
   {
     title: "Quầy",
     items: [
-      { href: "/counter", label: "Quầy check-in", show: staff },
+      { href: "/counter", label: "Check-in / Check-out", show: staff },
       { href: "/counter/customers", label: "Tạo tài khoản khách", show: staff },
       { href: "/counter/memberships", label: "Bán gói tháng", show: staff },
       { href: "/pos", label: "Quầy bán hàng", show: staff },

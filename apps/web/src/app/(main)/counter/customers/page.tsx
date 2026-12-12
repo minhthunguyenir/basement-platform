@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Tạo tài khoản khách · Basemen
 export default function CounterCustomersPage() {
   return (
     <div className="flex flex-col gap-4">
-      <Breadcrumbs items={[{ label: "Quầy check-in", href: "/counter" }, { label: "Tạo tài khoản khách" }]} />
+      <Breadcrumbs items={[{ label: "Check-in / Check-out", href: "/counter" }, { label: "Tạo tài khoản khách" }]} />
       <CounterCustomerPageContent />
     </div>
   );

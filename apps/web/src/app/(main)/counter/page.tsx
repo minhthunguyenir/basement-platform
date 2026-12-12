@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { CounterPageContent } from "@/components/features/counter/CounterPageContent";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "Quầy check-in · Basement" };
+export const metadata: Metadata = { title: "Check-in / Check-out · Basement" };
 
 export default function CounterPage() {
   return (

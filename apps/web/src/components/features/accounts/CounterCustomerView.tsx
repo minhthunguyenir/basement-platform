@@ -49,7 +49,6 @@ export function CounterCustomerView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-xs text-neutral-600">/ Quầy / Tài khoản khách</p>
         <h1 className="text-2xl font-bold">Tạo tài khoản khách</h1>
         <p className="text-sm text-neutral-600">
           Khách không tự đăng ký. Tra số điện thoại trước: khách vãng lai cùng số sẽ được nâng thành thành viên, giữ

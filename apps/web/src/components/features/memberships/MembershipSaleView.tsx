@@ -65,7 +65,6 @@ export function MembershipSaleView({ user }: { user: CurrentUser }) {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-xs text-neutral-600">/ Quầy / Gói tháng</p>
         <h1 className="text-2xl font-bold">Bán gói tháng</h1>
         <p className="max-w-2xl text-sm text-neutral-600">
           Gói có hiệu lực từ hôm nay, dùng ở mọi chi nhánh, cho cả chỗ có và không laptop. Chỉ bấm bán sau khi đã thu đủ

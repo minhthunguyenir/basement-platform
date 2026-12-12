@@ -120,7 +120,6 @@ export function LoansView() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Lưu thông</p>
           <h1 className="text-2xl font-bold">{isStaff ? "Mượn / Trả sách" : "Lịch sử mượn sách của tôi"}</h1>
         </div>
         {isStaff && <Button onClick={() => setCreating(true)}>+ Lập phiếu mượn</Button>}

@@ -98,7 +98,6 @@ export function CounterView({ user }: { user: CurrentUser }) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs text-neutral-600">/ Quầy / Check-in</p>
           <h1 className="text-2xl font-bold">Quầy check-in</h1>
         </div>
         {seats && (

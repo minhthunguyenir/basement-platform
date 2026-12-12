@@ -70,7 +70,6 @@ export function AccountProfile() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <p className="font-mono text-xs text-neutral-600">/ Tài khoản của tôi</p>
         <h1 className="text-2xl font-bold">{user.fullName ?? user.email ?? user.phone ?? user.memberCode}</h1>
       </div>
 

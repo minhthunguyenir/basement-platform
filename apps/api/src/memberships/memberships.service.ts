@@ -2,10 +2,12 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { Prisma } from '@prisma/client';
 import { RlsContextService } from '../auth/rls-context.service';
 import type { AuthUser } from '../auth/auth.types';
-import { generateInvoiceCode } from '../billing/invoice-code';
+import { generateInvoiceCode, transferReferenceOf } from '../billing/invoice-code';
 import { InvoicesService, type InvoiceView } from '../billing/invoices.service';
 import { localDate, membershipEndsOn } from '../pricing/pricing.engine';
-import type { SellMembershipDto } from './memberships.schemas';
+import { buildVietQr, type VietQrView } from '../billing/vietqr';
+import { isUniqueViolation } from '../common/prisma-errors';
+import type { MembershipQuoteDto, SellMembershipDto } from './memberships.schemas';
 
 type Tx = Prisma.TransactionClient;
 
@@ -101,43 +103,27 @@ export class MembershipsService {
     });
   }
 
+  /**
+   * Mã VietQR để khách chuyển khoản trước khi bán gói: kiểm tra như lúc bán rồi cấp sẵn mã hóa đơn; chưa ghi gì
+   * vào DB. Nhân viên nhận tiền xong thì gọi bán gói với `invoiceCode` này.
+   */
+  quoteVietQr(user: AuthUser, branchId: string, dto: MembershipQuoteDto): Promise<{ invoiceCode: string; vietqr: VietQrView }> {
+    return this.rls.run(async (tx) => {
+      const { plan, now } = await this.checkSellable(tx, branchId, dto);
+      if (plan.price === 0n) {
+        throw new ConflictException('Gói 0 ₫ không cần chuyển khoản.');
+      }
+      const invoiceCode = generateInvoiceCode(now);
+      const vietqr = await buildVietQr(tx, user.organizationId, plan.price, transferReferenceOf(invoiceCode));
+      return { invoiceCode, vietqr };
+    });
+  }
+
   sell(user: AuthUser, branchId: string, dto: SellMembershipDto): Promise<{ membership: MembershipView; invoice: InvoiceView }> {
     return this.rls.run(async (tx) => {
-      const branch = await tx.branches.findFirst({ where: { id: branchId, deleted_at: null }, select: { id: true } });
-      if (!branch) {
-        throw new NotFoundException('Không tìm thấy chi nhánh.');
-      }
       // Khóa theo khách đến hết giao dịch: hai quầy bán cùng lúc cho một khách thì bên sau thấy gói vừa bán.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`membership:${dto.customerId}`}, 0))`;
-
-      const customer = await tx.users.findFirst({
-        where: { id: dto.customerId, deleted_at: null },
-        select: { id: true, is_guest: true },
-      });
-      if (!customer) {
-        throw new NotFoundException('Không tìm thấy khách.');
-      }
-      if (customer.is_guest) {
-        throw new ConflictException('Khách vãng lai không mua được gói. Hãy tạo tài khoản khách trước.');
-      }
-      const plan = await tx.membership_plans.findFirst({
-        where: { id: dto.planId, deleted_at: null },
-        select: { id: true, seating_type: true, duration_days: true, price: true },
-      });
-      if (!plan) {
-        throw new NotFoundException('Không tìm thấy gói hoặc gói đã ngừng bán.');
-      }
-
-      const now = await this.dbNow(tx);
-      const today = localDate(now);
-      const current = await tx.memberships.findFirst({
-        where: { customer_id: customer.id, status: 'active', ends_on: { gte: toDbDate(today) } },
-        orderBy: { ends_on: 'desc' },
-        select: { ends_on: true },
-      });
-      if (current) {
-        throw new ConflictException(`Khách đang có gói đến hết ngày ${formatDay(dateOnly(current.ends_on))}.`);
-      }
+      const { customer, plan, now, today } = await this.checkSellable(tx, branchId, dto);
 
       const membership = await tx.memberships.create({
         data: {
@@ -153,22 +139,31 @@ export class MembershipsService {
         select: membershipSelect,
       });
 
-      const invoice = await tx.invoices.create({
-        data: {
-          organization_id: user.organizationId,
-          branch_id: branchId,
-          customer_id: customer.id,
-          membership_id: membership.id,
-          code: generateInvoiceCode(now),
-          seat_amount: 0n,
-          order_amount: 0n,
-          total_amount: plan.price,
-          status: 'paid',
-          paid_at: now,
-          created_by: user.id,
-        },
-        select: { id: true, organization_id: true, branch_id: true, code: true, total_amount: true },
-      });
+      let invoice: { id: string; organization_id: string; branch_id: string; code: string; total_amount: bigint };
+      try {
+        invoice = await tx.invoices.create({
+          data: {
+            organization_id: user.organizationId,
+            branch_id: branchId,
+            customer_id: customer.id,
+            membership_id: membership.id,
+            code: dto.invoiceCode ?? generateInvoiceCode(now),
+            seat_amount: 0n,
+            order_amount: 0n,
+            total_amount: plan.price,
+            status: 'paid',
+            paid_at: now,
+            created_by: user.id,
+          },
+          select: { id: true, organization_id: true, branch_id: true, code: true, total_amount: true },
+        });
+      } catch (error) {
+        // uq_invoices_code: mã của mã VietQR đã được dùng cho hóa đơn khác.
+        if (dto.invoiceCode && isUniqueViolation(error)) {
+          throw new ConflictException('Mã VietQR này đã được dùng cho hóa đơn khác. Tạo mã mới rồi thử lại.');
+        }
+        throw error;
+      }
       // Gói 0đ: hóa đơn đã thu, không có payment (payments.amount > 0).
       if (invoice.total_amount > 0n) {
         await this.invoices.recordConfirmedPayment(tx, invoice, dto.method, user.id, now);
@@ -176,6 +171,43 @@ export class MembershipsService {
 
       return { membership: toView(membership, today), invoice: await this.invoices.findView(tx, invoice.id) };
     });
+  }
+
+  /** Chi nhánh, khách (không phải vãng lai), gói đang bán, và khách chưa có gói còn hạn. */
+  private async checkSellable(tx: Tx, branchId: string, dto: MembershipQuoteDto) {
+    const branch = await tx.branches.findFirst({ where: { id: branchId, deleted_at: null }, select: { id: true } });
+    if (!branch) {
+      throw new NotFoundException('Không tìm thấy chi nhánh.');
+    }
+    const customer = await tx.users.findFirst({
+      where: { id: dto.customerId, deleted_at: null },
+      select: { id: true, is_guest: true },
+    });
+    if (!customer) {
+      throw new NotFoundException('Không tìm thấy khách.');
+    }
+    if (customer.is_guest) {
+      throw new ConflictException('Khách vãng lai không mua được gói. Hãy tạo tài khoản khách trước.');
+    }
+    const plan = await tx.membership_plans.findFirst({
+      where: { id: dto.planId, deleted_at: null },
+      select: { id: true, seating_type: true, duration_days: true, price: true },
+    });
+    if (!plan) {
+      throw new NotFoundException('Không tìm thấy gói hoặc gói đã ngừng bán.');
+    }
+
+    const now = await this.dbNow(tx);
+    const today = localDate(now);
+    const current = await tx.memberships.findFirst({
+      where: { customer_id: customer.id, status: 'active', ends_on: { gte: toDbDate(today) } },
+      orderBy: { ends_on: 'desc' },
+      select: { ends_on: true },
+    });
+    if (current) {
+      throw new ConflictException(`Khách đang có gói đến hết ngày ${formatDay(dateOnly(current.ends_on))}.`);
+    }
+    return { customer, plan, now, today };
   }
 
   private async dbNow(tx: Tx): Promise<Date> {

@@ -1,6 +1,6 @@
 // Khớp với DTO của apps/api/src/pricing (price-table.service.ts, price-table.schemas.ts)
 // và apps/api/src/memberships (memberships.service.ts, memberships.schemas.ts).
-import type { Invoice, PaymentMethod } from "./billing";
+import type { Invoice, PaymentMethod, VietQr } from "./billing";
 
 export type SeatingType = "laptop" | "no_laptop";
 
@@ -56,6 +56,14 @@ export interface SellMembershipPayload {
   customerId: string;
   planId: string;
   method: PaymentMethod;
+  /** Chuyển khoản: mã hóa đơn đã cấp khi tạo mã VietQR. */
+  invoiceCode?: string;
+}
+
+/** POST /branches/:branchId/memberships/vietqr: mã VietQR trước khi bán gói. */
+export interface MembershipVietQrQuote {
+  invoiceCode: string;
+  vietqr: VietQr;
 }
 
 export interface SellMembershipResponse {

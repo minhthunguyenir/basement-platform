@@ -2,6 +2,31 @@
 
 export type PaymentMethod = "cash" | "bank_transfer";
 
+/** Đơn canteen của phiên chưa thanh toán (thu ở Quầy bán hàng). */
+export interface UnpaidOrders {
+  count: number;
+  /** VND */
+  amount: number;
+}
+
+/** Mã VietQR để khách quét (ảnh do img.vietqr.io sinh theo URL). */
+export interface VietQr {
+  qrUrl: string;
+  bankId: string;
+  accountNo: string;
+  accountName: string;
+  /** VND */
+  amount: number;
+  /** Nội dung chuyển khoản khách phải giữ nguyên. */
+  transferContent: string;
+}
+
+/** POST /invoices/:id/vietqr */
+export interface InvoiceVietQr {
+  invoice: Invoice;
+  vietqr: VietQr;
+}
+
 export interface InvoiceSegment {
   timeSlotName: string;
   startedAt: string;
@@ -43,6 +68,7 @@ export interface Invoice {
     startedAt: string;
     endedAt: string | null;
     segments: InvoiceSegment[];
+    unpaidOrders: UnpaidOrders;
   } | null;
   payments: InvoicePayment[];
 }

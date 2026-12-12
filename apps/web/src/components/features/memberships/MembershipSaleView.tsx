@@ -22,12 +22,13 @@ import { useActiveBranches } from "../branches/useActiveBranches";
 import { formatVnd } from "../branches/format";
 import { addDays, formatDay, vnToday } from "../pricing/format";
 import { MembershipList } from "./MembershipList";
+import { MembershipVietQrDialog } from "./MembershipVietQrDialog";
 
 const METHOD_LABELS = PAYMENT_METHOD_LABELS;
 
 /**
  * Quầy: bán gói tháng một bước. Tra khách → chọn gói và cách thu → xác nhận đã thu đủ tiền → gói có hiệu lực từ
- * hôm nay. Hóa đơn ghi ở chi nhánh đang chọn. Khách vãng lai phải tạo tài khoản trước; khách còn gói thì không bán.
+ * hôm nay. Chuyển khoản: hiện mã VietQR trước, nhân viên thấy tiền về mới bấm bán. Hóa đơn ghi ở chi nhánh đang chọn. Khách vãng lai phải tạo tài khoản trước; khách còn gói thì không bán.
  * Dùng useSearchParams (qua BranchFolderTabs): trang phải bọc trong <Suspense>.
  */
 export function MembershipSaleView({ user }: { user: CurrentUser }) {
@@ -266,12 +267,28 @@ function SaleForm({
             </p>
           )}
           <Button className="self-start" onClick={() => setConfirming(true)} disabled={!plan}>
-            Đã thu {plan ? formatVnd(plan.price) : ""} · Bán gói
+            {method === "bank_transfer"
+              ? `Tạo mã VietQR ${plan ? formatVnd(plan.price) : ""}`
+              : `Đã thu ${plan ? formatVnd(plan.price) : ""} · Bán gói`}
           </Button>
         </div>
       )}
 
-      {confirming && plan && (
+      {confirming && plan && method === "bank_transfer" && (
+        <MembershipVietQrDialog
+          branch={branch}
+          customer={customer}
+          plan={plan}
+          pending={sell.isPending}
+          error={sell.isError ? sell.error.message : null}
+          onSell={(invoiceCode) => sell.mutate({ customerId: customer.id, planId: plan.id, method, invoiceCode })}
+          onClose={() => {
+            sell.reset();
+            setConfirming(false);
+          }}
+        />
+      )}
+      {confirming && plan && method === "cash" && (
         <ConfirmDialog
           title={`Bán ${plan.name} cho ${customer.fullName ?? customer.memberCode}?`}
           message={`Xác nhận đã thu đủ ${formatVnd(plan.price)} bằng ${METHOD_LABELS[method].toLowerCase()}. Hóa đơn ghi tại [${branch.code}] ${branch.name}. Sau khi bán không hủy được trên hệ thống.`}

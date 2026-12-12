@@ -24,10 +24,12 @@ export async function insertStandardPricing(db: Client, branchIds: string[]): Pr
   );
 }
 
-/** Xóa phiên ngồi và mọi thứ tính tiền gắn với phiên/gói (đúng thứ tự khóa ngoại). */
+/** Xóa phiên ngồi, đơn canteen và mọi thứ tính tiền gắn với phiên/gói/đơn (đúng thứ tự khóa ngoại). */
 export async function deleteSessionsAndBilling(db: Client, orgIds: string[]): Promise<void> {
   await db.query('DELETE FROM payments WHERE organization_id = ANY($1)', [orgIds]);
   await db.query('DELETE FROM invoices WHERE organization_id = ANY($1)', [orgIds]);
+  await db.query('DELETE FROM order_items WHERE organization_id = ANY($1)', [orgIds]);
+  await db.query('DELETE FROM orders WHERE organization_id = ANY($1)', [orgIds]);
   await db.query('DELETE FROM seat_session_segments WHERE organization_id = ANY($1)', [orgIds]);
   await db.query('DELETE FROM seat_sessions WHERE organization_id = ANY($1)', [orgIds]);
   await db.query('DELETE FROM memberships WHERE organization_id = ANY($1)', [orgIds]);

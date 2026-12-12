@@ -13,6 +13,7 @@ import type { CurrentUser } from "@/types/auth";
 import type { Invoice } from "@/types/billing";
 import type { ClosedSeatSession, SeatSession } from "@/types/seat-sessions";
 import { formatDuration, formatTime } from "../billing/format";
+import { unpaidOrdersText } from "../billing/UnpaidOrdersNotice";
 import { useActiveBranches } from "../branches/useActiveBranches";
 import { ConnectionBadge } from "../occupancy/ConnectionBadge";
 import { useLiveOccupancy } from "../occupancy/useLiveOccupancy";
@@ -166,9 +167,13 @@ export function CounterView({ user }: { user: CurrentUser }) {
       {checkingOut && (
         <ConfirmDialog
           title={`Check-out ${checkingOut.customer.fullName ?? checkingOut.customer.memberCode}?`}
-          message={`Vào lúc ${formatTime(checkingOut.startedAt)}, đã ngồi ${formatDuration(checkingOut.startedAt, new Date())}. ${
-            checkingOut.membership ? "Khách có gói tháng: không tính tiền." : "Hệ thống tính tiền đến bây giờ."
-          }`}
+          message={[
+            `Vào lúc ${formatTime(checkingOut.startedAt)}, đã ngồi ${formatDuration(checkingOut.startedAt, new Date())}.`,
+            checkingOut.membership ? "Khách có gói tháng: không tính tiền." : "Hệ thống tính tiền đến bây giờ.",
+            unpaidOrdersText(checkingOut.unpaidOrders),
+          ]
+            .filter(Boolean)
+            .join(" ")}
           confirmLabel="Check-out"
           pending={checkOut.isPending}
           error={checkOut.isError ? checkOut.error.message : null}

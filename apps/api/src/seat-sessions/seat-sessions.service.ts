@@ -9,6 +9,7 @@ import { OccupancyService } from '../occupancy/occupancy.service';
 import { generateMemberCode } from '../common/member-code';
 import { InvoicesService, type InvoiceView } from '../billing/invoices.service';
 import { SeatBillingService } from '../billing/seat-billing.service';
+import { summarizeUnpaidOrders, unpaidOrdersArgs, type UnpaidOrdersView } from '../billing/unpaid-orders';
 import type { ActiveSessionsQuery, CheckInDto, GuestDto, ManualCloseDto, VoidDto } from './seat-sessions.schemas';
 
 type Tx = Prisma.TransactionClient;
@@ -34,6 +35,7 @@ const sessionSelect = {
   void_reason: true,
   users_seat_sessions_customer_id_organization_idTousers: { select: customerSelect },
   memberships: { select: { id: true, ends_on: true } },
+  orders: unpaidOrdersArgs,
 } satisfies Prisma.seat_sessionsSelect;
 
 type CustomerRow = Prisma.usersGetPayload<{ select: typeof customerSelect }>;
@@ -60,6 +62,8 @@ export interface SeatSessionView {
   };
   /** Gói tháng gắn lúc check-in (phủ cả phiên); `endsOn` dạng YYYY-MM-DD, tính cả ngày cuối. */
   membership: { id: string; endsOn: string } | null;
+  /** Đơn canteen gắn vào phiên chưa thanh toán (thu ở Quầy bán hàng); quầy check-out chỉ cảnh báo. */
+  unpaidOrders: UnpaidOrdersView;
 }
 
 /** Phiên vừa đóng kèm hóa đơn (check-out, đóng thủ công). Hủy phiên thì không có hóa đơn. */
@@ -90,6 +94,7 @@ function toView(row: SessionRow): SeatSessionView {
     membership: row.memberships
       ? { id: row.memberships.id, endsOn: row.memberships.ends_on.toISOString().slice(0, 10) }
       : null,
+    unpaidOrders: summarizeUnpaidOrders(row.orders),
   };
 }
 

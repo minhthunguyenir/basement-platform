@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/BranchFolderTabs";
 import { Button } from "@/components/ui/button";
@@ -29,12 +30,14 @@ const METHOD_LABELS = PAYMENT_METHOD_LABELS;
 /**
  * Quầy: bán gói tháng một bước. Tra khách → chọn gói và cách thu → xác nhận đã thu đủ tiền → gói có hiệu lực từ
  * hôm nay. Chuyển khoản: hiện mã VietQR trước, nhân viên thấy tiền về mới bấm bán. Hóa đơn ghi ở chi nhánh đang chọn. Khách vãng lai phải tạo tài khoản trước; khách còn gói thì không bán.
- * Dùng useSearchParams (qua BranchFolderTabs): trang phải bọc trong <Suspense>.
+ * Dùng useSearchParams (qua BranchFolderTabs, và `?lookup=` để tra sẵn khách): trang phải bọc trong <Suspense>.
  */
 export function MembershipSaleView({ user }: { user: CurrentUser }) {
   const selectedCode = useSelectedBranchCode();
-  const [input, setInput] = useState("");
-  const [lookup, setLookup] = useState<CustomerLookup | null>(null);
+  // ?lookup= (từ trang chi tiết khách): tra sẵn khách đó.
+  const initialLookup = useSearchParams().get("lookup") ?? "";
+  const [input, setInput] = useState(initialLookup);
+  const [lookup, setLookup] = useState<CustomerLookup | null>(() => toCustomerLookup(initialLookup));
   const [inputError, setInputError] = useState<string | null>(null);
   const [sold, setSold] = useState<SellMembershipResponse | null>(null);
 

@@ -115,7 +115,7 @@ export function CreateStaffDialog({
         <OneTimeCredentials
           items={[
             { label: "Đăng nhập", value: account.phone ?? account.email ?? "" },
-            { label: "Mật khẩu", value: password },
+            { label: "Mật khẩu", value: password, secret: true },
             { label: "Mã thành viên", value: account.memberCode },
           ]}
           note="Nhắc người dùng đổi mật khẩu sau lần đăng nhập đầu (menu Đổi mật khẩu)."
@@ -246,8 +246,14 @@ export function EditAccountDialog({ account, onClose }: { account: Account; onCl
   );
 }
 
-/** Chủ chuỗi đặt lại mật khẩu; mật khẩu mới hiện một lần. */
-export function ResetPasswordDialog({ account, onClose }: { account: Account; onClose: () => void }) {
+/** Chủ chuỗi đặt lại mật khẩu (tài khoản nhân viên hoặc khách); mật khẩu mới hiện một lần. */
+export function ResetPasswordDialog({
+  account,
+  onClose,
+}: {
+  account: Pick<Account, "id" | "fullName" | "memberCode" | "phone" | "email">;
+  onClose: () => void;
+}) {
   const [password, setPassword] = useState(suggestPassword);
   const reset = useMutation({
     mutationFn: () => apiFetch<void>(`/accounts/${account.id}/reset-password`, { method: "POST", body: { password } }),
@@ -259,7 +265,7 @@ export function ResetPasswordDialog({ account, onClose }: { account: Account; on
         <OneTimeCredentials
           items={[
             { label: "Đăng nhập", value: account.phone ?? account.email ?? "" },
-            { label: "Mật khẩu mới", value: password },
+            { label: "Mật khẩu mới", value: password, secret: true },
           ]}
           note="Phiên đăng nhập cũ của người này vẫn dùng được đến khi hết hạn (tối đa 12 giờ)."
         />

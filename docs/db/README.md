@@ -8,8 +8,8 @@ Lược đồ PostgreSQL của Basement, nền tảng quản lý chuỗi không 
 |---|---|---|
 | `01_schema.sql` | Extension, 18 enum, 25 bảng, khóa chính, khóa ngoại, CHECK, index một phần, index thường | `basement_owner` |
 | `02_triggers.sql` | Hàm `set_updated_at()` và 22 trigger tự cập nhật `updated_at` | `basement_owner` |
-| `03_rls.sql` | Vai trò DB, hàm hỗ trợ trong schema `app`, bật RLS cho 25 bảng, 116 policy | superuser, hoặc owner có `CREATEROLE` + `BYPASSRLS` (vd. `neondb_owner` trên Neon) |
-| `04_rls_tests.sql` | 50 ca kiểm thử RLS. Tự `ROLLBACK` nên không để lại dữ liệu | như `03_rls.sql` |
+| `03_rls.sql` | Vai trò DB, hàm hỗ trợ trong schema `app`, bật RLS cho 25 bảng, 117 policy | superuser, hoặc owner có `CREATEROLE` + `BYPASSRLS` (vd. `neondb_owner` trên Neon) |
+| `04_rls_tests.sql` | 53 ca kiểm thử RLS. Tự `ROLLBACK` nên không để lại dữ liệu | như `03_rls.sql` |
 | `basement.dbml` | Bản thiết kế dạng DBML, mở bằng [dbdiagram.io](https://dbdiagram.io) để xem sơ đồ | — |
 
 **Phải chạy đúng thứ tự 01 → 02 → 03 → 04.** Mỗi file bọc trong `BEGIN … COMMIT`, nên lỗi giữa chừng thì file đó không tạo gì cả.
@@ -78,7 +78,7 @@ bpsql -c "ALTER ROLE basement_app PASSWORD 'doi_mat_khau_nay';"
 bpsql -d basement -f /sql/04_rls_tests.sql
 ```
 
-Kết quả đúng là bảng 50 dòng, dòng nào cũng `ĐẠT`, dòng cuối ghi **`50/50 ca đạt`**. Có dòng `LỖI` thì xem cột `thuc_te` để biết lỗi gì, rồi tra mục [Lỗi thường gặp](#lỗi-thường-gặp).
+Kết quả đúng là bảng 53 dòng, dòng nào cũng `ĐẠT`, dòng cuối ghi **`53/53 ca đạt`**. Có dòng `LỖI` thì xem cột `thuc_te` để biết lỗi gì, rồi tra mục [Lỗi thường gặp](#lỗi-thường-gặp).
 
 ### Kiểm tra nhanh sau khi chạy
 

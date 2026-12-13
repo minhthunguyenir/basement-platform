@@ -56,6 +56,7 @@ const SECTIONS: NavSection[] = [
   {
     title: "Quản lý",
     items: [
+      { href: "/customers", label: "Khách hàng", show: staff },
       { href: "/accounts", label: "Tài khoản nhân viên", show: ({ user }) => hasAnyRole(user, MANAGER_ROLES) },
       { href: "/pricing", label: "Bảng giá", show: staff },
     ],

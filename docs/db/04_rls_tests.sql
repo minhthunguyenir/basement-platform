@@ -243,6 +243,15 @@ SELECT rls_test.expect_rows('C19', 'Chủ A (vai trò toàn chuỗi) thấy phi�
 SELECT rls_test.expect_rows('C20', 'Chủ A thấy cả 3 ý tưởng, kể cả pending', 3, $$SELECT 1 FROM ideas$$);
 SELECT rls_test.expect_rows('C21', 'Chủ A thấy cả thông báo đã lên lịch (người soạn)', 4, $$SELECT 1 FROM announcements$$);
 
+SELECT rls_test.act_as('a0000000-0000-0000-0000-000000000000', 'a0000000-0000-0000-0000-0000000000f4');  -- NV A2
+SELECT rls_test.expect_rows('C22', 'NV A2 thấy vai trò customer của 2 khách (danh sách khách hàng)', 2,
+    $$SELECT 1 FROM user_roles WHERE role = 'customer'$$);
+SELECT rls_test.expect_rows('C23', 'NV A2 không thấy vai trò nhân viên của người khác (chỉ vai trò của mình)', 1,
+    $$SELECT 1 FROM user_roles WHERE role <> 'customer'$$);
+SELECT rls_test.act_as('a0000000-0000-0000-0000-000000000000', 'a0000000-0000-0000-0000-0000000000c1');  -- Khách 1
+SELECT rls_test.expect_rows('C24', 'Khách 1 không thấy vai trò customer của khách 2 (chỉ vai trò của mình)', 1,
+    $$SELECT 1 FROM user_roles$$);
+
 -- ---------- Nhóm K: khách chỉ thấy dữ liệu của mình ------------------------------
 SELECT rls_test.act_as('a0000000-0000-0000-0000-000000000000', 'a0000000-0000-0000-0000-0000000000c1');  -- Khách 1
 SELECT rls_test.expect_rows('K1', 'Khách 1 chỉ thấy phiên của mình', 1, $$SELECT 1 FROM seat_sessions$$);

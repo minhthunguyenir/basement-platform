@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/field";
@@ -18,10 +19,13 @@ type Lookup = CustomerLookup;
 /**
  * Quầy: tạo tài khoản khách (không có đăng ký công khai). Bước 1 tra số điện thoại hoặc mã thành viên;
  * bước 2 tùy kết quả: tạo mới, nâng khách vãng lai, hoặc báo đã có tài khoản.
+ * Đọc `?lookup=` (useSearchParams): trang phải bọc trong <Suspense>.
  */
 export function CounterCustomerView() {
-  const [input, setInput] = useState("");
-  const [lookup, setLookup] = useState<Lookup | null>(null);
+  // ?lookup= (từ trang chi tiết khách vãng lai): tra sẵn số điện thoại đó.
+  const initialLookup = useSearchParams().get("lookup") ?? "";
+  const [input, setInput] = useState(initialLookup);
+  const [lookup, setLookup] = useState<Lookup | null>(() => toCustomerLookup(initialLookup));
   const [inputError, setInputError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ result: RegisterCustomerResponse; password: string } | null>(null);
 
@@ -81,7 +85,7 @@ export function CounterCustomerView() {
           <OneTimeCredentials
             items={[
               { label: "Đăng nhập (SĐT)", value: created.result.customer.phone ?? "" },
-              { label: "Mật khẩu", value: created.password },
+              { label: "Mật khẩu", value: created.password, secret: true },
               { label: "Mã thành viên", value: created.result.customer.memberCode },
             ]}
             note="Khách dùng mã thành viên (QR) khi check-in. Nhắc khách đổi mật khẩu sau lần đăng nhập đầu."

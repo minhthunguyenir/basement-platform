@@ -282,6 +282,10 @@ CREATE POLICY users_update_owner ON users FOR UPDATE TO basement_app
 CREATE POLICY user_roles_select_self ON user_roles FOR SELECT TO basement_app USING (user_id = app.user_id());
 CREATE POLICY user_roles_select_manager ON user_roles FOR SELECT TO basement_app
     USING (app.can_manage_branch(branch_id));
+-- Nhân viên xem được ai là khách (vai trò customer, toàn chuỗi) để lập danh sách khách hàng.
+-- Nhân viên vốn đã đọc được mọi dòng users; vai trò nhân viên của người khác vẫn bị ẩn.
+CREATE POLICY user_roles_select_staff_customer ON user_roles FOR SELECT TO basement_app
+    USING (role = 'customer' AND app.is_staff());
 CREATE POLICY user_roles_insert_owner ON user_roles FOR INSERT TO basement_app WITH CHECK (app.is_owner());
 CREATE POLICY user_roles_update_owner ON user_roles FOR UPDATE TO basement_app
     USING (app.is_owner()) WITH CHECK (app.is_owner());

@@ -7,48 +7,74 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch } from "@/lib/api-client";
-import type { Invoice, InvoiceVietQr, PaymentMethod } from "@/types/billing";
+import { ApiError, apiFetch } from "@/lib/api-client";
+import type { ConfirmPaymentBody, Invoice, InvoiceVietQr, UnpaidOrder } from "@/types/billing";
 import { PAYMENT_METHOD_LABELS, formatDate, formatDuration, formatTime } from "../billing/format";
-import { UnpaidOrdersNotice } from "../billing/UnpaidOrdersNotice";
 import { VietQrPanel } from "../billing/VietQrPanel";
 import { formatVnd } from "../branches/format";
 import { SEATING_LABELS } from "../pricing/format";
 
 /**
- * Hóa đơn phiên ngồi sau check-out: số tiền, các đoạn theo khung giờ, và thu tiền.
- * Tiền mặt: bấm "Đã thu tiền mặt". Chuyển khoản: hiện mã VietQR cho khách quét, nhân viên tự đối chiếu giao dịch
- * rồi bấm "Đã nhận đủ tiền" (không tự xác nhận qua ngân hàng). "Để sau" giữ hóa đơn ở danh sách chưa thu; mở lại
- * thì hiện đúng mã VietQR cũ.
+ * Hóa đơn sau check-out, thu một lần: phần 1 tiền ngồi, phần 2 các đơn canteen của phiên chưa trả, rồi tổng cần thu.
+ * Dữ liệu vẫn tách hóa đơn như cũ (phiên ngồi một hóa đơn, mỗi đơn canteen một hóa đơn); API đánh dấu đã thu tất cả
+ * trong một giao dịch. Tiền mặt: bấm "Đã thu tiền mặt". Chuyển khoản: hiện mã VietQR theo tổng tiền, nhân viên tự
+ * đối chiếu giao dịch rồi bấm "Đã nhận đủ tiền" (không tự xác nhận qua ngân hàng). "Để sau" giữ hóa đơn ở danh sách
+ * chưa thu; mở lại thì hiện đúng mã VietQR cũ.
+ *
+ * Quầy bán hàng có thể thu/thêm đơn trong lúc modal đang mở: web gửi kèm danh sách đơn và tổng tiền đang hiện,
+ * API thấy lệch thì trả 409, modal tải lại hóa đơn để nhân viên kiểm tra rồi xác nhận lại.
  */
-export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+export function InvoiceDialog({ invoice: initial, onClose }: { invoice: Invoice; onClose: () => void }) {
   const queryClient = useQueryClient();
+  // Tải lại khi mở để thấy các đơn canteen chưa trả hiện tại (danh sách "Chưa thu tiền" có thể đã cũ).
+  const current = useQuery({
+    queryKey: ["invoice", initial.id],
+    queryFn: () => apiFetch<Invoice>(`/invoices/${initial.id}`),
+    initialData: initial,
+  });
+  const invoice = current.data;
+  const session = invoice.seatSession;
+  const orders = session?.unpaidOrders.orders ?? [];
+  const seatDue = invoice.status === "unpaid" ? invoice.totalAmount : 0;
+  const ordersDue = orders.reduce((sum, o) => sum + o.amount, 0);
+  const dueTotal = seatDue + ordersDue;
+  const hasDue = invoice.status !== "cancelled" && (invoice.status === "unpaid" || orders.length > 0);
+
   // Đã tạo mã VietQR từ trước (lần chuyển khoản đang chờ) thì hiện lại ngay.
   const [showQr, setShowQr] = useState(() =>
-    invoice.payments.some((p) => p.method === "bank_transfer" && p.status === "pending"),
+    initial.payments.some((p) => p.method === "bank_transfer" && p.status === "pending"),
   );
   const qr = useQuery({
-    queryKey: ["invoice-vietqr", invoice.id],
-    // API trả lại đúng mã cũ nếu đã tạo, nên gọi lại không sinh thêm lần chuyển khoản.
+    // Tổng tiền đổi (đơn canteen vừa thay đổi) thì lấy mã mới đúng số tiền.
+    queryKey: ["invoice-vietqr", invoice.id, dueTotal],
+    // API trả lại đúng nội dung chuyển khoản cũ nếu đã tạo, nên gọi lại không sinh thêm lần chuyển khoản.
     queryFn: () => apiFetch<InvoiceVietQr>(`/invoices/${invoice.id}/vietqr`, { method: "POST" }),
-    enabled: showQr && invoice.status === "unpaid",
+    enabled: showQr && hasDue && dueTotal > 0,
     staleTime: Infinity,
     retry: false,
   });
   const pay = useMutation({
-    mutationFn: (method: PaymentMethod) =>
-      apiFetch<Invoice>(`/invoices/${invoice.id}/payments`, { method: "POST", body: { method } }),
-    onSuccess: async (paid, method) => {
-      toast.success(`Đã thu ${formatVnd(paid.totalAmount)}`, {
-        description: `${PAYMENT_METHOD_LABELS[method]} · hóa đơn ${paid.code}`,
+    mutationFn: (body: ConfirmPaymentBody) =>
+      apiFetch<Invoice>(`/invoices/${invoice.id}/payments`, { method: "POST", body }),
+    onSuccess: async (paid, body) => {
+      const canteen = body.orderInvoiceIds?.length ?? 0;
+      toast.success(`Đã thu ${formatVnd(body.expectedTotal ?? paid.totalAmount)}`, {
+        description: `${PAYMENT_METHOD_LABELS[body.method]} · hóa đơn ${paid.code}${
+          canteen > 0 ? ` và ${canteen} đơn canteen` : ""
+        }`,
       });
+      queryClient.setQueryData(["invoice", invoice.id], paid);
       await queryClient.invalidateQueries({ queryKey: ["invoices", "unpaid", invoice.branchId] });
       onClose();
     },
-    onError: () => queryClient.invalidateQueries({ queryKey: ["invoices", "unpaid", invoice.branchId] }),
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) await current.refetch();
+      await queryClient.invalidateQueries({ queryKey: ["invoices", "unpaid", invoice.branchId] });
+    },
   });
+  const confirm = (method: ConfirmPaymentBody["method"]) =>
+    pay.mutate({ method, orderInvoiceIds: orders.map((o) => o.invoiceId), expectedTotal: dueTotal });
 
-  const session = invoice.seatSession;
   const customer = invoice.customer;
   const coveredByMembership = session?.segments.some((s) => s.isCoveredByMembership) ?? false;
   // Phiên qua nửa đêm: ghi ngày cho giờ ra và cho từng đoạn, để không lẫn hai ngày.
@@ -60,10 +86,16 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
       title={`Hóa đơn ${customer?.fullName ?? customer?.memberCode ?? ""}`}
       meta={invoice.code}
       onClose={onClose}
-      className={showQr ? "max-w-2xl" : undefined}
+      className={showQr && hasDue ? "max-w-2xl" : undefined}
     >
       {session && (
-        <div className="flex flex-col gap-2 text-sm">
+        <section className="flex flex-col gap-2 text-sm">
+          <h3 className="flex items-baseline justify-between gap-2 text-lg font-bold">
+            <span>1. Tiền ngồi</span>
+            <span className="font-mono text-base">
+              {invoice.status === "paid" ? (invoice.totalAmount === 0 ? "Gói tháng" : "Đã thu") : formatVnd(seatDue)}
+            </span>
+          </h3>
           <p className="flex flex-wrap items-center gap-2">
             <Badge>{SEATING_LABELS[session.seatingType]}</Badge>
             {coveredByMembership && <Badge variant="available">Gói tháng</Badge>}
@@ -96,16 +128,30 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
               ))}
             </ul>
           )}
-          <UnpaidOrdersNotice orders={session.unpaidOrders} />
-        </div>
+          {invoice.status === "unpaid" && <p className="text-xs text-neutral-600">Đã làm tròn lên 1.000 ₫.</p>}
+        </section>
+      )}
+
+      {orders.length > 0 && (
+        <section className="flex flex-col gap-2 text-sm">
+          <h3 className="flex items-baseline justify-between gap-2 text-lg font-bold">
+            <span>2. Đơn canteen chưa trả</span>
+            <span className="font-mono text-base">{formatVnd(ordersDue)}</span>
+          </h3>
+          <ul className="flex flex-col divide-y divide-hairline border border-hairline bg-white">
+            {orders.map((o) => (
+              <UnpaidOrderRow key={o.invoiceId} order={o} />
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="flex items-baseline justify-between border-t border-hairline pt-3">
-        <span className="text-sm text-neutral-600">Tổng (đã làm tròn lên 1.000 ₫)</span>
-        <span className="font-mono text-2xl font-bold">{formatVnd(invoice.totalAmount)}</span>
+        <span className="text-sm text-neutral-600">{hasDue ? "Tổng cần thu" : "Tổng"}</span>
+        <span className="font-mono text-2xl font-bold">{formatVnd(hasDue ? dueTotal : invoice.totalAmount)}</span>
       </div>
 
-      {invoice.status === "unpaid" ? (
+      {hasDue ? (
         <>
           {showQr &&
             (qr.data ? (
@@ -124,10 +170,13 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
             </Button>
             {showQr ? (
               <>
-                <Button variant="outline" onClick={() => pay.mutate("cash")} disabled={pay.isPending}>
+                <Button variant="outline" onClick={() => confirm("cash")} disabled={pay.isPending || current.isFetching}>
                   Khách trả tiền mặt
                 </Button>
-                <Button onClick={() => pay.mutate("bank_transfer")} disabled={pay.isPending || !qr.data}>
+                <Button
+                  onClick={() => confirm("bank_transfer")}
+                  disabled={pay.isPending || current.isFetching || !qr.data}
+                >
                   {pay.isPending ? "Đang lưu..." : "Đã nhận đủ tiền"}
                 </Button>
               </>
@@ -136,7 +185,7 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
                 <Button variant="outline" onClick={() => setShowQr(true)} disabled={pay.isPending}>
                   Chuyển khoản (VietQR)
                 </Button>
-                <Button onClick={() => pay.mutate("cash")} disabled={pay.isPending}>
+                <Button onClick={() => confirm("cash")} disabled={pay.isPending || current.isFetching}>
                   {pay.isPending ? "Đang lưu..." : "Đã thu tiền mặt"}
                 </Button>
               </>
@@ -158,5 +207,29 @@ export function InvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose:
         </>
       )}
     </Dialog>
+  );
+}
+
+/** Một đơn canteen: mã hóa đơn, giờ gọi, các món và tiền. */
+function UnpaidOrderRow({ order }: { order: UnpaidOrder }) {
+  return (
+    <li className="flex flex-col gap-1 px-3 py-2">
+      <span className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-mono text-xs text-neutral-600">
+          {order.invoiceCode} · {formatTime(order.createdAt)}
+        </span>
+        <span className="font-mono">{formatVnd(order.amount)}</span>
+      </span>
+      <ul className="flex flex-col text-neutral-600">
+        {order.items.map((item, i) => (
+          <li key={i} className="flex justify-between gap-2">
+            <span>
+              {item.name} <span className="font-mono text-xs">× {item.quantity}</span>
+            </span>
+            <span className="font-mono text-xs">{formatVnd(item.unitPrice * item.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
   );
 }

@@ -2,11 +2,32 @@
 
 export type PaymentMethod = "cash" | "bank_transfer";
 
-/** Đơn canteen của phiên chưa thanh toán (thu ở Quầy bán hàng). */
+/** Một đơn canteen của phiên chưa thanh toán, kèm hóa đơn riêng của đơn (do Quầy bán hàng lập). */
+export interface UnpaidOrder {
+  orderId: string;
+  invoiceId: string;
+  invoiceCode: string;
+  /** VND */
+  amount: number;
+  createdAt: string;
+  items: { name: string; quantity: number; unitPrice: number }[];
+}
+
+/** Đơn canteen của phiên chưa thanh toán: thu cùng tiền ngồi ở check-out, hoặc riêng ở Quầy bán hàng. */
 export interface UnpaidOrders {
   count: number;
   /** VND */
   amount: number;
+  orders: UnpaidOrder[];
+}
+
+/** POST /invoices/:id/payments */
+export interface ConfirmPaymentBody {
+  method: PaymentMethod;
+  /** Hóa đơn các đơn canteen chưa trả mà quầy đang hiện (thu một lần với tiền ngồi). */
+  orderInvoiceIds?: string[];
+  /** Tổng tiền quầy đang hiện (VND); khác dữ liệu hiện tại thì API trả 409. */
+  expectedTotal?: number;
 }
 
 /** Mã VietQR để khách quét (ảnh do img.vietqr.io sinh theo URL). */

@@ -1,6 +1,9 @@
 import {
   createStaffAccountSchema,
+  customerInvoicesQuerySchema,
   customerLookupQuerySchema,
+  listCustomersQuerySchema,
+  updateCustomerSchema,
   grantRoleSchema,
   registerCustomerSchema,
   updateAccountSchema,
@@ -54,5 +57,42 @@ describe('rolesAllowedToManage', () => {
   it('vai trò staff: quản lý hoặc chủ chuỗi; vai trò quản lý chi nhánh: chỉ chủ chuỗi', () => {
     expect(rolesAllowedToManage('staff')).toEqual(['owner', 'branch_manager']);
     expect(rolesAllowedToManage('branch_manager')).toEqual(['owner']);
+  });
+});
+
+describe('listCustomersQuerySchema', () => {
+  it('mặc định trang 1, 50 dòng, chỉ khách đang hoạt động; ép kiểu số từ query string', () => {
+    expect(listCustomersQuerySchema.parse({})).toEqual({ status: 'active', page: 1, pageSize: 50 });
+    expect(listCustomersQuerySchema.parse({ q: ' bsm-01 ', page: '3', pageSize: '20' })).toMatchObject({
+      q: 'bsm-01',
+      page: 3,
+      pageSize: 20,
+    });
+  });
+
+  it('từ chối giá trị lọc lạ, trang ≤ 0, quá 100 dòng và trường lạ', () => {
+    expect(listCustomersQuerySchema.safeParse({ type: 'staff' }).success).toBe(false);
+    expect(listCustomersQuerySchema.safeParse({ membership: 'expired' }).success).toBe(false);
+    expect(listCustomersQuerySchema.safeParse({ page: '0' }).success).toBe(false);
+    expect(listCustomersQuerySchema.safeParse({ pageSize: '101' }).success).toBe(false);
+    expect(listCustomersQuerySchema.safeParse({ role: 'staff' }).success).toBe(false);
+  });
+});
+
+describe('customerInvoicesQuerySchema', () => {
+  it('mặc định 20 dòng; lọc chi nhánh (UUID) và trạng thái hóa đơn', () => {
+    expect(customerInvoicesQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+    expect(customerInvoicesQuerySchema.parse({ status: 'unpaid' }).status).toBe('unpaid');
+    expect(customerInvoicesQuerySchema.safeParse({ branchId: 'HCM' }).success).toBe(false);
+    expect(customerInvoicesQuerySchema.safeParse({ status: 'draft' }).success).toBe(false);
+  });
+});
+
+describe('updateCustomerSchema', () => {
+  it('cần ít nhất một trường; null để xóa SĐT/email; không nhận trường lạ', () => {
+    expect(updateCustomerSchema.safeParse({}).success).toBe(false);
+    expect(updateCustomerSchema.parse({ phone: null })).toEqual({ phone: null });
+    expect(updateCustomerSchema.safeParse({ fullName: '  ' }).success).toBe(false);
+    expect(updateCustomerSchema.safeParse({ isGuest: false }).success).toBe(false);
   });
 });

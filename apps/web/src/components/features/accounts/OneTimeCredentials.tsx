@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { RevealToggle } from "./RevealToggle";
 
 interface Credential {
   label: string;
   value: string;
+  /** Che bằng dấu * cho tới khi bấm con mắt (mật khẩu). Nút chép vẫn chép giá trị thật. */
+  secret?: boolean;
 }
 
 /**
@@ -14,6 +17,7 @@ interface Credential {
  */
 export function OneTimeCredentials({ items, note }: { items: Credential[]; note?: string }) {
   const [copied, setCopied] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const text = items.map((item) => `${item.label}: ${item.value}`).join("\n");
 
   async function copy() {
@@ -30,11 +34,16 @@ export function OneTimeCredentials({ items, note }: { items: Credential[]; note?
       <p className="text-sm font-semibold">
         Chỉ hiện một lần. Hãy đưa thông tin này cho người dùng ngay; đóng lại là không xem được mật khẩu nữa.
       </p>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr] sm:gap-y-2">
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-y-2">
         {items.map((item) => (
           <div key={item.label} className="contents">
             <dt className="text-sm text-neutral-600">{item.label}</dt>
-            <dd className="mb-2 break-all font-mono text-base font-semibold sm:mb-0">{item.value}</dd>
+            <dd className="mb-2 flex min-h-10 items-center gap-1 font-mono text-base font-semibold sm:mb-0">
+              <span className="min-w-0 break-all">
+                {item.secret && !revealed ? "*".repeat(item.value.length) : item.value}
+              </span>
+              {item.secret && <RevealToggle revealed={revealed} onToggle={() => setRevealed((v) => !v)} />}
+            </dd>
           </div>
         ))}
       </dl>

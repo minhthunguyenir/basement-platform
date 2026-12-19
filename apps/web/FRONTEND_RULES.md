@@ -31,6 +31,12 @@ Cấm tự ý hardcode mã màu hoặc font chữ ngoài bộ chuẩn đã chố
   - Ghế đang chọn (`SELECTED`): Nền hoặc viền nổi bật cam đỏ `#DF3B1E`.
   - Ghế đã bận (`OCCUPIED`): Chấm tròn xám `#858582`, vô hiệu hóa thao tác click.
 
+### Bảng màu biểu đồ (chỉ cho dấu dữ liệu)
+Bảng màu chuẩn ở trên không đủ màu phân biệt cho biểu đồ nhiều chuỗi (ink quá tối, xám không có sắc độ), nên biểu đồ dùng thêm các token sau trong `globals.css`. Chỉ dùng cho cột, thanh, ô bản đồ nhiệt; chữ, nhãn, chú giải vẫn dùng màu chữ chuẩn.
+- **Phân loại** (theo đúng thứ tự, không đổi, không tự thêm màu thứ 4): `--chart-series-1` `#257DE0` (blue) → `--chart-series-2` `#DF3B1E` (Signal Orange) → `--chart-series-3` `#00B894` (aqua). Bộ này đã qua kiểm tra mù màu của skill `dataviz`. Aqua có tương phản dưới 3:1 trên nền trắng nên biểu đồ dùng nó phải có chú giải và bảng số liệu.
+- **Liên tục** (bản đồ nhiệt, một sắc độ nhạt → đậm): `--chart-seq-1` … `--chart-seq-5` (`#B6D5F8`, `#84B9F3`, `#338CED`, `#1B64BE`, `#0E3D7E`).
+- Biểu đồ một chuỗi dùng một màu (`--ink-primary` hoặc `--chart-series-1`). Màu đi theo đối tượng: cùng một loại số liệu giữ cùng một màu trên mọi biểu đồ của trang. Đổi hay thêm màu biểu đồ thì chạy lại validator của skill `dataviz` trước.
+
 ### Typography
 - **`Plus Jakarta Sans`:** Dùng cho toàn bộ tiêu đề phân khu, thanh điều hướng, tên sách và văn bản mô tả.
 - **`JetBrains Mono` (`font-mono`):** Bắt buộc dùng cho các thông số kỹ thuật: chỉ mục phân khu (`/ 01`, `/ 02`), mã chi nhánh (`[01 HCM]`, `[02 DAD]`, `[03 VCA]`), mã ghế (`A01`), khung giờ (`18:00 - 21:00`), độ tương đồng AI (`98%`) và mã kệ sách (`Kệ A1-12`).

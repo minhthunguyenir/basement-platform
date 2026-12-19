@@ -1,5 +1,5 @@
 import type { AuthUserRole } from '../auth/auth.types';
-import { branchRoleDenial, describeRoles, MANAGER_ROLES, STAFF_ROLES } from './roles';
+import { branchRoleDenial, describeRoles, hasChainWideRole, MANAGER_ROLES, STAFF_ROLES } from './roles';
 
 const A = { id: '00000000-0000-4000-b000-00000000000a', code: 'A', name: 'Chi nhánh A' };
 const B = { id: '00000000-0000-4000-b000-00000000000b', code: 'B', name: 'Chi nhánh B' };
@@ -52,5 +52,18 @@ describe('branchRoleDenial', () => {
   it('không có vai trò nào: từ chối', () => {
     expect(branchRoleDenial([], STAFF_ROLES, A.id)).not.toBeNull();
     expect(branchRoleDenial([], STAFF_ROLES)).not.toBeNull();
+  });
+});
+
+describe('hasChainWideRole', () => {
+  it('chủ chuỗi và quản lý toàn chuỗi (branch NULL) là toàn chuỗi', () => {
+    expect(hasChainWideRole(owner, MANAGER_ROLES)).toBe(true);
+    expect(hasChainWideRole([{ role: 'branch_manager', branch: null }], MANAGER_ROLES)).toBe(true);
+  });
+
+  it('quản lý một chi nhánh, nhân viên toàn chuỗi (khi chỉ cần quản lý) và khách: không', () => {
+    expect(hasChainWideRole(managerA, MANAGER_ROLES)).toBe(false);
+    expect(hasChainWideRole(chainStaff, MANAGER_ROLES)).toBe(false);
+    expect(hasChainWideRole(customer, MANAGER_ROLES)).toBe(false);
   });
 });

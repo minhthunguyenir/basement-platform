@@ -24,6 +24,11 @@ export function describeRoles(required: readonly Role[]): string {
   return labels.length <= 1 ? (labels[0] ?? '') : `${labels.slice(0, -1).join(', ')} hoặc ${labels.at(-1)}`;
 }
 
+/** Có một vai trò trong `required` ở cấp toàn chuỗi (owner hoặc vai trò có branch NULL; `customer` không tính nếu không yêu cầu). */
+export function hasChainWideRole(roles: readonly AuthUserRole[], required: readonly Role[]): boolean {
+  return roles.some((r) => required.includes(r.role) && r.branch === null);
+}
+
 /**
  * Lý do từ chối (tiếng Việt), hoặc `null` nếu được phép.
  *

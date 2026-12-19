@@ -24,8 +24,8 @@ interface OccupancyRow {
  * Số chỗ trống theo hướng sự kiện, không dò DB định kỳ:
  * - Đọc (REST công khai, client WebSocket mới nối): lấy từ bộ đệm; chỉ truy vấn DB khi bộ đệm
  *   trống (vd. API vừa khởi động) hoặc quá OCCUPANCY_CACHE_TTL_MS.
- * - Ghi (check-in, check-out, đóng/hủy phiên): sau khi giao dịch commit, đếm lại một lần và
- *   phát lên bus. Mọi instance nhận tin, cập nhật bộ đệm và đẩy qua `changes$`.
+ * - Ghi (check-in, check-out, đóng/hủy phiên): sau khi giao dịch commit, đếm lại một lần, cập nhật
+ *   bộ đệm của instance đang xử lý rồi phát lên bus. Mọi instance nhận tin, cập nhật bộ đệm và đẩy qua `changes$`.
  * DB vẫn là nguồn sự thật: bộ đệm mất khi khởi động lại thì nạp lại từ DB.
  */
 @Injectable()
@@ -81,12 +81,14 @@ export class OccupancyService implements OnModuleInit {
       this.cache.delete(organizationId); // lần đọc sau sẽ hỏi lại DB
       return;
     }
+    // Cập nhật bộ đệm của instance này ngay, không chờ tin vòng về từ Redis: response của thao tác tại quầy
+    // trả về trước khi Redis kịp giao tin, và lần đọc ngay sau đó phải thấy số mới. Tin vòng về sau đó có cùng
+    // observedAt và cùng số nên không đẩy lại xuống client. Mất Redis thì ít nhất instance này vẫn đúng.
+    this.apply(snapshot);
     try {
       await this.bus.publish(snapshot);
     } catch (error) {
-      // Mất Redis: ít nhất instance này vẫn cập nhật bộ đệm và client của nó.
       this.logger.warn(`Không phát được tin số chỗ: ${(error as Error).message}`);
-      this.apply(snapshot);
     }
   }
 

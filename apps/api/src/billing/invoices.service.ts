@@ -107,6 +107,19 @@ export interface InvoiceView {
   }[];
 }
 
+/** Các cột cần để thu tiền một hóa đơn. */
+const payableSelect = {
+  id: true,
+  organization_id: true,
+  branch_id: true,
+  code: true,
+  status: true,
+  total_amount: true,
+  seat_session_id: true,
+  order_id: true,
+} satisfies Prisma.invoicesSelect;
+type PayableInvoice = Prisma.invoicesGetPayload<{ select: typeof payableSelect }>;
+
 function toView(row: InvoiceRow): InvoiceView {
   const customer = row.users_invoices_customer_id_organization_idTousers;
   const session = row.seat_sessions;
@@ -208,29 +221,37 @@ export class InvoicesService {
   }
 
   /**
-   * Tạo (hoặc lấy lại) mã VietQR cho hóa đơn chưa thu: một payment chuyển khoản `pending` giữ nội dung chuyển
-   * khoản; mở lại hóa đơn thì dùng lại payment đó nên mã QR không đổi. Nhân viên vẫn tự xác nhận khi nhận tiền.
+   * Tạo (hoặc lấy lại) mã VietQR để thu một lần ở check-out: số tiền = tiền ngồi chưa thu + các đơn canteen chưa
+   * trả của phiên. Nội dung chuyển khoản lấy từ payment chuyển khoản `pending` của hóa đơn chính (hóa đơn phiên
+   * ngồi nếu chưa thu, không thì đơn canteen cũ nhất); mở lại thì dùng lại payment đó nên mã QR không đổi.
+   * Nhân viên vẫn tự xác nhận khi nhận tiền.
    */
   async createVietQr(user: AuthUser, invoiceId: string): Promise<{ invoice: InvoiceView; vietqr: VietQrView }> {
     return this.rls.run(async (tx) => {
-      const invoice = await this.loadPayable(tx, user, invoiceId);
-      if (invoice.total_amount === 0n) {
+      const bill = await this.loadBill(tx, user, invoiceId);
+      const due = bill.dueInvoices;
+      if (due.length === 0) {
+        throw new ConflictException('Hóa đơn đã được thanh toán.');
+      }
+      const total = due.reduce((sum, inv) => sum + inv.total_amount, 0n);
+      if (total === 0n) {
         throw new ConflictException('Hóa đơn 0 ₫ không cần thu tiền.');
       }
+      const primary = due.find((inv) => inv.total_amount > 0n)!;
       let pending = await tx.payments.findFirst({
-        where: { invoice_id: invoice.id, method: 'bank_transfer', status: 'pending' },
+        where: { invoice_id: primary.id, method: 'bank_transfer', status: 'pending' },
         select: { transfer_reference: true },
       });
       if (!pending) {
         pending = await tx.payments.create({
           data: {
-            organization_id: invoice.organization_id,
-            branch_id: invoice.branch_id,
-            invoice_id: invoice.id,
+            organization_id: primary.organization_id,
+            branch_id: primary.branch_id,
+            invoice_id: primary.id,
             method: 'bank_transfer',
-            amount: invoice.total_amount,
+            amount: primary.total_amount,
             status: 'pending',
-            transfer_reference: await allocateTransferReference(tx, invoice.code),
+            transfer_reference: await allocateTransferReference(tx, primary.code),
             created_by: user.id,
           },
           select: { transfer_reference: true },
@@ -238,87 +259,123 @@ export class InvoicesService {
       }
       const vietqr = await buildVietQr(
         tx,
-        invoice.organization_id,
-        invoice.total_amount,
-        pending.transfer_reference ?? transferReferenceOf(invoice.code),
+        primary.organization_id,
+        total,
+        pending.transfer_reference ?? transferReferenceOf(primary.code),
       );
-      return { invoice: await this.findView(tx, invoice.id), vietqr };
+      return { invoice: await this.findView(tx, bill.seat.id), vietqr };
     });
   }
 
   /**
-   * Nhân viên xác nhận đã nhận đủ tiền mặt hoặc chuyển khoản cho hóa đơn.
-   * Chuyển khoản: xác nhận payment `pending` của mã VietQR nếu có (giữ đúng nội dung chuyển khoản), không thì
-   * tạo mới. Tiền mặt: hủy payment chuyển khoản đang chờ (khách đổi ý) rồi ghi lần thu tiền mặt.
+   * Nhân viên xác nhận đã nhận đủ tiền mặt hoặc chuyển khoản. Một lần bấm thu hóa đơn phiên ngồi (nếu chưa thu)
+   * và các hóa đơn canteen chưa trả của phiên mà web gửi kèm (`orderInvoiceIds`), tất cả trong một giao dịch:
+   * - Danh sách hoặc tổng tiền khác dữ liệu hiện tại (Quầy bán hàng vừa thu/thêm đơn): 409, không thu gì.
+   * - Mỗi hóa đơn một payment (payment thuộc đúng một hóa đơn). Chuyển khoản: xác nhận payment `pending` nếu có
+   *   (giữ nội dung chuyển khoản), không thì tạo mới. Tiền mặt: hủy payment chuyển khoản đang chờ rồi ghi tiền mặt.
+   * - Hóa đơn canteen đã thu thì đơn chuyển `open → confirmed`, giống Quầy bán hàng (phân hệ D).
+   * Không gửi `orderInvoiceIds` thì chỉ thu hóa đơn phiên ngồi như trước.
    */
   async confirmPayment(user: AuthUser, invoiceId: string, dto: ConfirmPaymentDto): Promise<InvoiceView> {
     return this.rls.run(async (tx) => {
-      const invoice = await this.loadPayable(tx, user, invoiceId);
-      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
-      // Điều kiện status = 'unpaid': hai quầy xác nhận cùng lúc thì chỉ một bên thành công.
-      const { count } = await tx.invoices.updateMany({
-        where: { id: invoice.id, status: 'unpaid' },
-        data: { status: 'paid', paid_at: now },
-      });
-      if (count === 0) {
+      const bill = await this.loadBill(tx, user, invoiceId);
+      const seatDue = bill.seat.status === 'unpaid';
+
+      let orders: typeof bill.orderInvoices = [];
+      if (dto.orderInvoiceIds !== undefined) {
+        const current = bill.orderInvoices.map((inv) => inv.id).sort();
+        const sent = [...dto.orderInvoiceIds].sort();
+        if (current.length !== sent.length || current.some((id, i) => id !== sent[i])) {
+          throw new ConflictException('Đơn canteen của khách vừa thay đổi. Tải lại hóa đơn rồi thử lại.');
+        }
+        orders = bill.orderInvoices;
+      }
+      const invoices = [...(seatDue ? [bill.seat] : []), ...orders];
+      if (invoices.length === 0) {
         throw new ConflictException('Hóa đơn đã được thanh toán.');
       }
-      if (invoice.total_amount === 0n) {
-        return this.findView(tx, invoice.id);
+      const total = invoices.reduce((sum, inv) => sum + inv.total_amount, 0n);
+      if (dto.expectedTotal !== undefined && BigInt(dto.expectedTotal) !== total) {
+        throw new ConflictException('Số tiền cần thu vừa thay đổi. Tải lại hóa đơn rồi thử lại.');
       }
 
-      const pending = await tx.payments.findFirst({
-        where: { invoice_id: invoice.id, method: 'bank_transfer', status: 'pending' },
-        select: { id: true },
-      });
-      if (pending && dto.method === 'bank_transfer') {
-        await tx.payments.update({
-          where: { id: pending.id },
-          data: { status: 'confirmed', confirmed_by: user.id, confirmed_at: now },
-        });
-      } else {
-        if (pending) {
-          await tx.payments.update({
-            where: { id: pending.id },
-            data: { status: 'cancelled', cancelled_by: user.id, cancel_reason: 'Khách trả tiền mặt.' },
-          });
+      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
+      for (const invoice of invoices) {
+        await this.payInvoice(tx, invoice, dto.method, user.id, now);
+        if (invoice.order_id) {
+          await tx.orders.updateMany({ where: { id: invoice.order_id, status: 'open' }, data: { status: 'confirmed' } });
         }
-        await this.recordConfirmedPayment(tx, invoice, dto.method, user.id, now);
       }
-      return this.findView(tx, invoice.id);
+      return this.findView(tx, bill.seat.id);
     });
   }
 
-  /**
-   * Hóa đơn phiên ngồi / gói tháng còn chưa thu, kèm khóa theo hóa đơn đến hết giao dịch (hai quầy thao tác
-   * cùng lúc thì bên sau thấy kết quả của bên trước). Hóa đơn canteen thu ở Quầy bán hàng (phân hệ D).
-   */
-  private async loadPayable(tx: Tx, user: AuthUser, invoiceId: string) {
-    const invoice = await tx.invoices.findFirst({
-      where: { id: invoiceId },
-      select: {
-        id: true,
-        organization_id: true,
-        branch_id: true,
-        code: true,
-        status: true,
-        total_amount: true,
-        order_id: true,
-      },
+  /** Chuyển một hóa đơn sang `paid` (có điều kiện, để hai nơi thu cùng lúc chỉ một bên được) và ghi payment. */
+  private async payInvoice(tx: Tx, invoice: PayableInvoice, method: PaymentMethod, userId: string, now: Date): Promise<void> {
+    const { count } = await tx.invoices.updateMany({
+      where: { id: invoice.id, status: 'unpaid' },
+      data: { status: 'paid', paid_at: now },
     });
-    if (!invoice) {
+    if (count === 0) {
+      // Quầy bán hàng vừa thu đơn này: hủy cả giao dịch, không thu dở dang.
+      throw new ConflictException(
+        invoice.order_id
+          ? 'Đơn canteen của khách vừa thay đổi. Tải lại hóa đơn rồi thử lại.'
+          : 'Hóa đơn đã được thanh toán.',
+      );
+    }
+    if (invoice.total_amount === 0n) {
+      return;
+    }
+    const pending = await tx.payments.findFirst({
+      where: { invoice_id: invoice.id, method: 'bank_transfer', status: 'pending' },
+      select: { id: true },
+    });
+    if (pending && method === 'bank_transfer') {
+      await tx.payments.update({
+        where: { id: pending.id },
+        data: { status: 'confirmed', confirmed_by: userId, confirmed_at: now },
+      });
+      return;
+    }
+    if (pending) {
+      await tx.payments.update({
+        where: { id: pending.id },
+        data: { status: 'cancelled', cancelled_by: userId, cancel_reason: 'Khách trả tiền mặt.' },
+      });
+    }
+    await this.recordConfirmedPayment(tx, invoice, method, userId, now);
+  }
+
+  /**
+   * Hóa đơn phiên ngồi / gói tháng cùng các hóa đơn canteen chưa trả của phiên, kèm khóa theo hóa đơn đến hết
+   * giao dịch (hai quầy thao tác cùng lúc thì bên sau thấy kết quả của bên trước). `dueInvoices`: những hóa đơn
+   * còn phải thu. Hóa đơn canteen gọi trực tiếp thì thu ở Quầy bán hàng (400).
+   */
+  private async loadBill(tx: Tx, user: AuthUser, invoiceId: string) {
+    const found = await tx.invoices.findFirst({ where: { id: invoiceId }, select: { id: true, branch_id: true, order_id: true } });
+    if (!found) {
       throw new NotFoundException('Không tìm thấy hóa đơn.');
     }
-    await this.authorization.authorize(BranchRolePolicy, 'has', user, STAFF_ROLES, invoice.branch_id);
-    if (invoice.order_id) {
+    await this.authorization.authorize(BranchRolePolicy, 'has', user, STAFF_ROLES, found.branch_id);
+    if (found.order_id) {
       throw new BadRequestException('Hóa đơn canteen thu ở Quầy bán hàng.');
     }
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`invoice:${invoice.id}`}, 0))`;
-    const fresh = await tx.invoices.findFirstOrThrow({ where: { id: invoice.id }, select: { status: true } });
-    if (fresh.status !== 'unpaid') {
-      throw new ConflictException(fresh.status === 'paid' ? 'Hóa đơn đã được thanh toán.' : 'Hóa đơn đã bị hủy.');
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`invoice:${found.id}`}, 0))`;
+
+    const seat = await tx.invoices.findFirstOrThrow({ where: { id: found.id }, select: payableSelect });
+    if (seat.status === 'cancelled') {
+      throw new ConflictException('Hóa đơn đã bị hủy.');
     }
-    return invoice;
+    const orderInvoices = seat.seat_session_id
+      ? await tx.invoices.findMany({
+          where: { status: 'unpaid', orders: { seat_session_id: seat.seat_session_id, status: 'open' } },
+          orderBy: { created_at: 'asc' },
+          select: payableSelect,
+        })
+      : [];
+    const dueInvoices = [...(seat.status === 'unpaid' ? [seat] : []), ...orderInvoices];
+    return { seat, orderInvoices, dueInvoices };
   }
 
   /**

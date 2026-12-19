@@ -87,6 +87,24 @@ describe('OccupancyService', () => {
     expect(withContext).toHaveBeenCalledTimes(2); // lần đọc cuối lấy từ bộ đệm
   });
 
+  it('publishChange với bus giao tin chậm (Redis): đọc ngay sau đó đã thấy số mới, tin vòng về không đẩy lại', async () => {
+    await service.getSnapshot(ORG);
+    const delivered: OccupancySnapshot[] = [];
+    // Redis: PUBLISH xong là resolve, còn tin đến bộ nghe của chính instance này sau một nhịp.
+    const publish = jest.spyOn(bus, 'publish').mockImplementation((snapshot) => {
+      delivered.push(snapshot);
+      return Promise.resolve();
+    });
+    dbReturns(1, new Date(Date.now() + 1000));
+
+    await service.publishChange(ORG);
+    expect((await service.getSnapshot(ORG)).branches[0].activeSessions).toBe(1);
+
+    publish.mockRestore();
+    await bus.publish(delivered[0]); // tin vòng về
+    expect(changes.map((s) => s.branches[0].activeSessions)).toEqual([0, 1]);
+  });
+
   it('bỏ qua tin cũ đến muộn', async () => {
     dbReturns(5, new Date('2026-11-29T08:00:10Z'));
     await service.getSnapshot(ORG);

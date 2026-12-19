@@ -34,7 +34,7 @@ export class InvoicesController {
   @RequireRole(STAFF_ROLES, { recordBranch: 'hóa đơn' })
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Tạo (hoặc lấy lại) mã VietQR cho hóa đơn chưa thu',
+    summary: 'Tạo (hoặc lấy lại) mã VietQR: tiền ngồi chưa thu + đơn canteen chưa trả của phiên',
     description:
       'Tạo một lần chuyển khoản `pending` giữ nội dung chuyển khoản (mã hóa đơn bỏ dấu gạch) và trả URL ảnh QR, ' +
       'tài khoản nhận, số tiền. Gọi lại thì trả đúng mã cũ. Nhân viên vẫn tự xác nhận bằng POST /invoices/:id/payments. ' +
@@ -55,13 +55,27 @@ export class InvoicesController {
     description:
       'Nhân viên tự đối chiếu tiền mặt hoặc giao dịch chuyển khoản rồi bấm xác nhận. Hóa đơn chuyển `paid`. ' +
       'Chuyển khoản: xác nhận lần chuyển khoản đang chờ của mã VietQR (nếu đã tạo). Tiền mặt: hủy lần chuyển ' +
-      'khoản đang chờ rồi ghi lần thu tiền mặt. Hóa đơn canteen thu ở Quầy bán hàng (400).',
+      'khoản đang chờ rồi ghi lần thu tiền mặt. Thu một lần ở check-out: gửi kèm `orderInvoiceIds` và ' +
+      '`expectedTotal`; các hóa đơn canteen đó cũng chuyển `paid` và đơn chuyển `confirmed`. Danh sách hoặc tổng ' +
+      'tiền khác dữ liệu hiện tại: 409. Gọi bằng id hóa đơn canteen: 400 (thu ở Quầy bán hàng).',
   })
   @ApiBody({
-    schema: { type: 'object', required: ['method'], properties: { method: { type: 'string', enum: ['cash', 'bank_transfer'] } } },
+    schema: {
+      type: 'object',
+      required: ['method'],
+      properties: {
+        method: { type: 'string', enum: ['cash', 'bank_transfer'] },
+        orderInvoiceIds: {
+          type: 'array',
+          items: { type: 'string', format: 'uuid' },
+          description: 'Hóa đơn các đơn canteen chưa trả của phiên mà quầy đang hiện (thu một lần ở check-out)',
+        },
+        expectedTotal: { type: 'integer', example: 52000, description: 'Tổng tiền quầy đang hiện (VND)' },
+      },
+    },
   })
   @ApiResponse({ status: 200, description: 'Đã thu tiền, trả hóa đơn' })
-  @ApiResponse({ status: 409, description: 'Hóa đơn đã thanh toán hoặc đã hủy' })
+  @ApiResponse({ status: 409, description: 'Hóa đơn đã thanh toán/đã hủy, hoặc đơn canteen vừa thay đổi' })
   confirmPayment(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: idSchema }) id: string,

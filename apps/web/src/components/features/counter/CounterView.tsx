@@ -13,7 +13,7 @@ import type { CurrentUser } from "@/types/auth";
 import type { Invoice } from "@/types/billing";
 import type { ClosedSeatSession, SeatSession } from "@/types/seat-sessions";
 import { formatDuration, formatTime } from "../billing/format";
-import { unpaidOrdersText } from "../billing/UnpaidOrdersNotice";
+import { unpaidOrdersText } from "../billing/unpaid-orders";
 import { useActiveBranches } from "../branches/useActiveBranches";
 import { ConnectionBadge } from "../occupancy/ConnectionBadge";
 import { useLiveOccupancy } from "../occupancy/useLiveOccupancy";

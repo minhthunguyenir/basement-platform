@@ -10,6 +10,19 @@
   /* Chấm trạng thái: còn chỗ / hết chỗ (FRONTEND_RULES mục 2, Status Dots). */
   --status-available: #15803d;
   --status-occupied: #858582;
+  /*
+   * Màu biểu đồ (FRONTEND_RULES mục 2, "Bảng màu biểu đồ"): chỉ dùng cho dấu dữ liệu, không dùng cho chữ, nút.
+   * Bộ phân loại đã kiểm tra mù màu (validator của skill dataviz): blue → cam → aqua, theo đúng thứ tự này.
+   */
+  --chart-series-1: #257de0; /* phiên ngồi / ghế */
+  --chart-series-2: var(--accent-orange); /* canteen */
+  --chart-series-3: #00b894; /* gói tháng; tương phản < 3:1 nên luôn kèm chú giải + bảng số liệu */
+  /* Thang liên tục một sắc độ (blue, nhạt → đậm) cho bản đồ nhiệt. */
+  --chart-seq-1: #b6d5f8;
+  --chart-seq-2: #84b9f3;
+  --chart-seq-3: #338ced;
+  --chart-seq-4: #1b64be;
+  --chart-seq-5: #0e3d7e;
 }
 
 @theme inline {

@@ -15,6 +15,7 @@ import { MembershipsModule } from './memberships/memberships.module';
 import { PricingModule } from './pricing/pricing.module';
 import { PosModule } from './pos/pos.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { AnnouncementsModule } from './announcements/announcements.module';
     MembershipsModule,
     PosModule,
     AnnouncementsModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

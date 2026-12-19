@@ -24,6 +24,7 @@ interface NavSection {
 
 const loggedIn = ({ loggedIn }: { loggedIn: boolean }) => loggedIn;
 const staff = ({ user }: { user: CurrentUser | undefined }) => hasAnyRole(user, STAFF_ROLES);
+const manager = ({ user }: { user: CurrentUser | undefined }) => hasAnyRole(user, MANAGER_ROLES);
 
 /**
  * Nhóm theo công việc, không theo phân hệ trong đề cương. Trang con (vd. /counter/customers) nằm cùng nhóm
@@ -54,10 +55,17 @@ const SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: "Thông báo",
+    items: [
+      { href: "/notifications", label: "Bảng tin", show: loggedIn },
+      { href: "/notifications/manage", label: "Soạn thông báo", show: manager },
+    ],
+  },
+  {
     title: "Quản lý",
     items: [
       { href: "/customers", label: "Khách hàng", show: staff },
-      { href: "/accounts", label: "Tài khoản nhân viên", show: ({ user }) => hasAnyRole(user, MANAGER_ROLES) },
+      { href: "/accounts", label: "Tài khoản nhân viên", show: manager },
       { href: "/pricing", label: "Bảng giá", show: staff },
     ],
   },

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { NotificationBell } from "@/components/features/announcements/NotificationBell";
 import { cn } from "@/lib/utils";
 import { SidebarNav } from "./SidebarNav";
 import { UserMenu } from "./UserMenu";
 import { useSidebarCollapsed } from "./useSidebarCollapsed";
 
 /**
- * Khung chung của các trang (trừ /login): thanh trên (logo, người dùng ở góc phải) và sidebar trái.
+ * Khung chung của các trang (trừ /login): thanh trên (logo; chuông thông báo và người dùng ở góc phải) và sidebar trái.
  * Từ lg (≥ 1024px) sidebar nằm cố định bên trái, đóng/mở được bằng nút ở thanh trên (ghi nhớ trong trình duyệt);
  * nhỏ hơn thì mở bằng nút menu, hiện dạng ngăn kéo. Cả hai trượt nhẹ khi đóng/mở (tắt nếu máy bật giảm chuyển động).
  */
@@ -62,7 +63,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             Basement
           </Link>
         </div>
-        <UserMenu />
+        <div className="flex min-w-0 items-center gap-2">
+          <NotificationBell />
+          <UserMenu />
+        </div>
       </header>
 
       <div className="flex flex-1">

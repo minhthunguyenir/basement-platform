@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/features/auth/LoginForm";
+import { BookShelf, PendantLamps } from "@/components/features/auth/LoginIllustration";
 
 export const metadata: Metadata = {
   title: "Đăng nhập · Basement",
@@ -24,44 +25,67 @@ const HIGHLIGHTS = [
 
 export default function LoginPage() {
   return (
-    <main className="bg-blueprint-grid flex flex-1 items-center justify-center px-4 py-12 sm:px-8">
-      <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-16">
-        <section className="flex w-full max-w-sm flex-col gap-5 justify-self-center lg:max-w-none lg:justify-self-stretch">
-          <h1 className="text-5xl leading-none font-extrabold tracking-tighter text-ink sm:text-6xl lg:text-8xl">
+    <main className="relative isolate flex flex-1 items-center justify-center overflow-hidden bg-blueprint px-4 py-8 sm:px-8 sm:py-12">
+      {/*
+        Lưới nền chỉ để trang trí: mờ dần về giữa (mask) để không chạy xuyên qua chữ.
+        Nội dung nằm trên khung nền đặc bên dưới nên đường lưới không lẫn với chữ và đường kẻ của form.
+      */}
+      <div
+        aria-hidden="true"
+        className="bg-blueprint-grid pointer-events-none absolute inset-0 -z-10 opacity-70 [mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_85%)]"
+      />
+
+      <div className="grid w-full max-w-sm overflow-hidden rounded-[4px] border border-hairline bg-white shadow-[0_12px_32px_rgb(20_20_20/0.08)] sm:max-w-md lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_25rem]">
+        <section className="relative isolate flex flex-col gap-4 overflow-hidden bg-ink/85 px-6 pt-7 pb-24 text-white sm:px-10 sm:pt-9 lg:justify-center lg:gap-5 lg:px-14 lg:pt-14 lg:pb-28">
+          <PendantLamps className="pointer-events-none absolute top-0 right-2 -z-10 w-32 sm:right-2 sm:w-36 lg:right-4 lg:w-44" />
+          <BookShelf className="pointer-events-none absolute inset-x-0 bottom-0 -z-10" />
+
+          <p className="font-mono text-xs font-semibold tracking-widest text-white/60 uppercase">
+            Không gian tự học
+          </p>
+          <h1 className="text-4xl leading-none font-extrabold tracking-tighter text-white sm:text-5xl lg:text-7xl">
             BASEMENT
           </h1>
-          <span aria-hidden="true" className="h-1.5 w-16 bg-signal" />
-          <p className="text-xl font-semibold text-ink sm:text-2xl">Quản lý chuỗi không gian tự học</p>
-          <p className="max-w-md text-sm text-neutral-600 sm:text-base">
-            Một hệ thống cho mọi chi nhánh: chỗ trống, check-in / check-out tại quầy, bán hàng và thư viện sách.
-          </p>
+          <span aria-hidden="true" className="h-1.5 w-14 rounded-full bg-signal" />
+          <div className="flex flex-col gap-2">
+            <p className="text-lg font-semibold text-white sm:text-xl">Quản lý chuỗi không gian tự học</p>
+            <p className="hidden max-w-md text-sm leading-relaxed text-pretty text-white/70 sm:block sm:text-base">
+              Một hệ thống cho mọi chi nhánh: chỗ trống, check-in / check-out tại quầy, bán hàng và thư viện sách.
+            </p>
+          </div>
 
-          <ul className="mt-4 hidden max-w-xl flex-col border-t border-hairline lg:flex">
+          <ul className="mt-6 hidden flex-col gap-5 lg:flex">
             {HIGHLIGHTS.map((item, index) => (
-              <li key={item.title} className="flex gap-4 border-b border-hairline py-4">
-                <span className="font-mono text-sm font-semibold text-signal">
+              <li key={item.title} className="flex gap-4">
+                <span className="shrink-0 font-mono text-sm font-semibold text-signal">
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <div className="flex flex-col gap-0.5">
-                  <p className="font-semibold text-ink">{item.title}</p>
-                  <p className="text-sm text-neutral-600">{item.description}</p>
+                <div className="flex flex-col gap-1">
+                  <p className="font-semibold text-white">{item.title}</p>
+                  <p className="text-sm leading-relaxed text-pretty text-white/70">{item.description}</p>
                 </div>
               </li>
             ))}
           </ul>
         </section>
 
-        <div className="w-full max-w-sm justify-self-center border border-hairline bg-white p-8 lg:justify-self-end">
-          <h2 className="text-2xl font-bold">Đăng nhập</h2>
-          <p className="mt-1 mb-6 text-sm text-neutral-600">Dùng email hoặc số điện thoại đã đăng ký.</p>
+        <section className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-10 lg:px-12 lg:py-14">
+          <h2 className="text-2xl font-bold text-ink">Đăng nhập</h2>
+          <p className="mt-1 mb-7 text-sm text-neutral-600">Dùng email hoặc số điện thoại đã đăng ký.</p>
           <LoginForm />
+
+          <div className="mt-8 flex items-center gap-3 text-xs text-neutral-600">
+            <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+            <span>Không cần đăng nhập</span>
+            <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+          </div>
           <Link
             href="/"
-            className="mt-6 block border-t border-hairline pt-4 text-sm text-neutral-600 hover:text-ink"
+            className="mt-4 inline-flex h-11 items-center justify-center rounded-full border border-hairline px-6 text-sm font-semibold text-ink transition-colors hover:bg-concrete focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >
-            ← Về trang chủ: xem chỗ trống (không cần đăng nhập)
+            Xem chỗ trống các chi nhánh
           </Link>
-        </div>
+        </section>
       </div>
     </main>
   );

@@ -20,6 +20,18 @@ import type {
   UpdateBookDto,
 } from './books.schemas';
 
+const DEFAULT_VECTOR_MAX_DISTANCE = 0.36;
+
+function resolveVectorMaxDistance(): number {
+  const raw = process.env.VECTOR_MAX_DISTANCE?.trim();
+  if (!raw) return DEFAULT_VECTOR_MAX_DISTANCE;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 2) {
+    return DEFAULT_VECTOR_MAX_DISTANCE;
+  }
+  return parsed;
+}
+
 @Injectable()
 export class BooksService {
   private readonly logger = new Logger(BooksService.name);
@@ -116,12 +128,14 @@ export class BooksService {
       }
 
       if (effectiveMode !== 'lexical' && queryVector) {
+        const maxDistance = resolveVectorMaxDistance();
         const rows = await tx.$queryRaw<{ id: string; rank_vector: number }[]>`
           SELECT b.id::text AS id,
                  (ROW_NUMBER() OVER (ORDER BY b.embedding <=> ${queryVector}::vector))::int AS rank_vector
           FROM books b
           WHERE b.organization_id::text = ${orgId} AND b.deleted_at IS NULL
             AND b.embedding IS NOT NULL ${langFilter}
+            AND (b.embedding <=> ${queryVector}::vector) <= ${maxDistance}
           ORDER BY b.embedding <=> ${queryVector}::vector
           LIMIT ${CANDIDATES}`;
         for (const r of rows) vectorRanks.set(r.id, Number(r.rank_vector));

@@ -67,6 +67,7 @@ const SECTIONS: NavSection[] = [
       { href: "/customers", label: "Khách hàng", show: staff },
       { href: "/accounts", label: "Tài khoản nhân viên", show: manager },
       { href: "/pricing", label: "Bảng giá", show: staff },
+      { href: "/ideas", label: "Bảng ý tưởng", show: staff },
       { href: "/reports", label: "Báo cáo", show: manager },
     ],
   },

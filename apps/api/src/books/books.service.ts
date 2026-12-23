@@ -107,7 +107,7 @@ export class BooksService {
               ts_rank_cd(weighted_vec, plainto_tsquery('simple', ${q})) + similarity(title, ${q}) AS score
             FROM weighted
             WHERE weighted_vec @@ plainto_tsquery('simple', ${q})
-              OR similarity(title, ${q}) > 0.1
+              OR similarity(title, ${q}) > 0.3
               OR title ILIKE '%' || ${q} || '%'
           )
           SELECT id, (ROW_NUMBER() OVER (ORDER BY score DESC, id))::int AS rank_lexical

@@ -61,8 +61,7 @@ export function ProductCatalogPanel({
     <div className="flex flex-col gap-4 border border-hairline bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
         <div className="flex items-baseline gap-2">
-          <span className="font-mono text-xs text-neutral-600">/ 01</span>
-          <h2 className="text-base font-bold text-ink">Danh mục sản phẩm</h2>
+          <h2 className="text-lg font-bold text-ink">1. Danh mục sản phẩm</h2>
           {products && <span className="font-mono text-xs text-neutral-600">({visibleProducts.length})</span>}
         </div>
         {isManager && (

@@ -98,8 +98,7 @@ export function CartCheckoutPanel({
     <aside className="flex flex-col gap-4 border border-hairline bg-white p-4 sm:p-5 lg:sticky lg:top-6">
       <div className="flex items-center justify-between gap-2 border-b border-hairline pb-3">
         <div className="flex items-baseline gap-2">
-          <span className="font-mono text-xs text-neutral-600">/ 02</span>
-          <h2 className="text-base font-bold text-ink">Giỏ hàng & Thanh toán</h2>
+          <h2 className="text-lg font-bold text-ink">2. Giỏ hàng & Thanh toán</h2>
         </div>
         {cart.length > 0 && (
           <button

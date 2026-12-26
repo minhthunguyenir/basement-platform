@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/BranchFolderTabs";
 import { Button } from "@/components/ui/button";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, MANAGER_ROLES, STAFF_ROLES } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -52,10 +53,12 @@ export function AnnouncementFeedView({ user }: { user: CurrentUser }) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-2xl font-bold">Thông báo</h1>
-          <p className="text-sm text-neutral-600">
-            Bấm vào một thông báo để xem đầy đủ và đánh dấu đã đọc. Danh sách tự cập nhật mỗi phút.
-          </p>
+          <h1 className="text-2xl font-bold">
+            Thông báo
+            <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
+              Bấm vào một thông báo để xem đầy đủ và đánh dấu đã đọc. Danh sách tự cập nhật mỗi phút.
+            </InfoTooltip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2 self-start md:self-auto">
           {hasAnyRole(user, MANAGER_ROLES) && (

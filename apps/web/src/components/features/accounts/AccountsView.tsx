@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/BranchFolderTabs";
@@ -94,14 +95,14 @@ export function AccountsView({ user }: { user: CurrentUser }) {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold">Tài khoản nhân viên</h1>
-          <p className="max-w-2xl text-sm text-neutral-600">
+        <h1 className="text-2xl font-bold">
+          Tài khoản nhân viên
+          <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
             {owner
               ? "Chủ chuỗi: tạo tài khoản, gán quản lý chi nhánh, cấp/thu vai trò, sửa, khóa và đặt lại mật khẩu."
               : "Quản lý chi nhánh: tạo tài khoản và cấp/thu vai trò nhân viên tại chi nhánh mình. Muốn sửa thông tin, khóa hoặc đặt lại mật khẩu: liên hệ chủ chuỗi. Thu hồi vai trò nhân viên có hiệu lực ngay."}
-          </p>
-        </div>
+          </InfoTooltip>
+        </h1>
         {managed.length > 0 && <Button onClick={() => setOpen({ kind: "create" })}>Tạo tài khoản nhân viên</Button>}
       </div>
 

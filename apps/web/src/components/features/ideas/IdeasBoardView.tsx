@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { CurrentUser } from "@/types/auth";
@@ -85,10 +86,12 @@ export function IdeasBoardView({ user }: { user: CurrentUser }) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-2xl font-bold">Bảng ý tưởng</h1>
-          <p className="text-sm text-neutral-600">
-            Đề xuất cải tiến vận hành cho toàn chuỗi hoặc từng chi nhánh. Nhấn vào từng thẻ để xem chi tiết hoặc xử lý.
-          </p>
+          <h1 className="text-2xl font-bold">
+            Bảng ý tưởng
+            <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
+              Đề xuất cải tiến vận hành cho toàn chuỗi hoặc từng chi nhánh. Nhấn vào từng thẻ để xem chi tiết hoặc xử lý.
+            </InfoTooltip>
+          </h1>
         </div>
         <Button className="self-start md:self-auto" onClick={() => setCreating(true)}>
           + Tạo ý tưởng

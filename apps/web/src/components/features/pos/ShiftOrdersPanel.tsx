@@ -60,8 +60,7 @@ export function ShiftOrdersPanel({
     <div className="flex flex-col gap-4 border border-hairline bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
         <div className="flex items-baseline gap-2">
-          <span className="font-mono text-xs text-neutral-600">/ 03</span>
-          <h2 className="text-base font-bold text-ink">Lịch sử bán hàng</h2>
+          <h2 className="text-lg font-bold text-ink">Lịch sử bán hàng</h2>
           {pagination && <span className="font-mono text-xs text-neutral-600">({pagination.total})</span>}
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc trạng thái đơn hàng">

@@ -7,7 +7,6 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import type { CustomerLookupResponse } from "@/types/accounts";
 import type { Membership, SeatingType } from "@/types/pricing";
 import type { CheckInPayload, SeatSession } from "@/types/seat-sessions";
@@ -36,6 +35,7 @@ export function CheckInPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const codeId = useId();
   const [code, setCode] = useState("");
+  /** Hình thức ngồi chọn sẵn trên modal xác nhận: nhớ lựa chọn của lần check-in trước. */
   const [seatingType, setSeatingType] = useState<SeatingType>("no_laptop");
   const [guestOpen, setGuestOpen] = useState(false);
   const [guestPhone, setGuestPhone] = useState("");
@@ -144,27 +144,6 @@ export function CheckInPanel({
 
   return (
     <div className="flex flex-col gap-4 border border-hairline bg-white p-4 sm:p-5">
-      <fieldset className="flex flex-col gap-2">
-        <legend className="pb-1 text-sm font-semibold">Hình thức ngồi mặc định (đổi được khi xác nhận)</legend>
-        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
-          {(Object.keys(SEATING_LABELS) as SeatingType[]).map((type) => (
-            <button
-              key={type}
-              type="button"
-              aria-pressed={type === seatingType}
-              onClick={() => setSeatingType(type)}
-              className={cn(
-                "rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal",
-                type === seatingType ? "border-ink bg-ink text-white" : "border-hairline bg-white text-ink hover:bg-concrete",
-              )}
-            >
-              {SEATING_LABELS[type]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
       <form
         onSubmit={(e) => {
           e.preventDefault();

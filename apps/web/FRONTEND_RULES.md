@@ -39,7 +39,8 @@ Bảng màu chuẩn ở trên không đủ màu phân biệt cho biểu đồ nh
 
 ### Typography
 - **`Plus Jakarta Sans`:** Dùng cho toàn bộ tiêu đề phân khu, thanh điều hướng, tên sách và văn bản mô tả.
-- **`JetBrains Mono` (`font-mono`):** Bắt buộc dùng cho các thông số kỹ thuật: chỉ mục phân khu (`/ 01`, `/ 02`), mã chi nhánh (`[01 HCM]`, `[02 DAD]`, `[03 VCA]`), mã ghế (`A01`), khung giờ (`18:00 - 21:00`), độ tương đồng AI (`98%`) và mã kệ sách (`Kệ A1-12`).
+- **`JetBrains Mono` (`font-mono`):** Bắt buộc dùng cho các thông số kỹ thuật: mã chi nhánh (`[01 HCM]`, `[02 DAD]`, `[03 VCA]`), mã ghế (`A01`), khung giờ (`18:00 - 21:00`), độ tương đồng AI (`98%`) và mã kệ sách (`Kệ A1-12`).
+- **Đề mục phân khu trong trang:** theo mẫu trang `/account` (`components/features/auth/AccountProfile.tsx`): `<h2 className="text-lg font-bold">1. Thông tin</h2>`, đánh số `1.`, `2.`... viết liền trong tiêu đề, font Plus Jakarta Sans. Chỉ đánh số khi cùng màn hình có từ hai phân khu trở lên (một khối đứng riêng, vd. một tab, thì không đánh số). Không dùng chỉ mục `/ 01` bằng JetBrains Mono. Số đếm phụ cạnh tiêu đề (vd. `(12)`) vẫn dùng `font-mono`.
 
 ### Hình khối & Responsive
 - **Nền lưới kỹ thuật:** Khu vực sơ đồ ghế bắt buộc áp dụng class `.bg-blueprint-grid`.

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/BranchFolderTabs";
 import { Button } from "@/components/ui/button";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { hasRoleAt, MANAGER_ROLES, STAFF_ROLES } from "@/lib/roles";
@@ -38,13 +39,13 @@ export function PriceTableView({ user }: { user: CurrentUser }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold">Bảng giá ngồi theo giờ</h1>
-        <p className="max-w-2xl text-sm text-neutral-600">
+      <h1 className="text-2xl font-bold">
+        Bảng giá ngồi theo giờ
+        <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
           Tiền ngồi = đơn giá × thời gian thực tế trong từng khung giờ, cộng lại rồi làm tròn lên bội số 1.000 ₫.
           {canEdit && " Sửa bảng giá có hiệu lực ngay cho mọi lần check-out sau đó, kể cả khách đang ngồi; hóa đơn đã lập giữ giá cũ."}
-        </p>
-      </div>
+        </InfoTooltip>
+      </h1>
 
       {branches.isError ? (
         <ErrorBox message={branches.error.message} onRetry={() => void branches.refetch()} />

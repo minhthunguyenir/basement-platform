@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { hasRoleAt, isOwner, MANAGER_ROLES } from "@/lib/roles";
@@ -49,10 +50,7 @@ export function BranchesView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold">Chi nhánh</h1>
-          <p className="text-sm text-neutral-600">Chỗ trống = sức chứa − số khách đang ngồi.</p>
-        </div>
+        <h1 className="text-2xl font-bold">Chi nhánh</h1>
         {owner && <Button onClick={() => setEditing("new")}>Thêm chi nhánh</Button>}
       </div>
 
@@ -173,11 +171,23 @@ function BranchCard({
         <dd className="font-mono font-semibold">{branch.capacity} chỗ</dd>
         <dt className="text-neutral-600">Giờ mở cửa</dt>
         <dd className="font-mono">{formatOpeningHours(branch.openingHours)}</dd>
-        <dt className="text-neutral-600">Phí trễ hạn / ngày</dt>
-        <dd className="font-mono">{formatVnd(branch.lateFeePerDay)}</dd>
-        <dt className="text-neutral-600">Tiền cọc mặc định</dt>
-        <dd className="font-mono">{formatVnd(branch.defaultDepositAmount)}</dd>
       </dl>
+      <div className="flex flex-col gap-2 border-t border-hairline pt-3">
+        <h3 className="text-sm font-semibold">
+          Mượn sách mang về
+          <InfoTooltip label="Giải thích phí mượn sách" className="ml-1.5 -translate-y-px">
+            Tiền cọc mặc định được điền sẵn khi lập phiếu mượn sách mang về; nhân viên sửa được. Đọc tại chỗ không thu cọc.
+            Trả sách trễ thì tính phí trễ hạn theo số ngày trễ và trừ vào tiền cọc, không vượt quá tiền cọc. Mất sách thì
+            mất toàn bộ tiền cọc.
+          </InfoTooltip>
+        </h3>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+          <dt className="text-neutral-600">Tiền cọc mặc định</dt>
+          <dd className="font-mono">{formatVnd(branch.defaultDepositAmount)}</dd>
+          <dt className="text-neutral-600">Phí trễ hạn / ngày</dt>
+          <dd className="font-mono">{formatVnd(branch.lateFeePerDay)}</dd>
+        </dl>
+      </div>
       {(canEdit || canLock) && (
         <div className="mt-auto flex flex-wrap gap-2 border-t border-hairline pt-4">
           {canEdit && (

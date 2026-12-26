@@ -8,6 +8,7 @@ import { BranchFolderTabs, useSelectedBranchCode } from "@/components/layout/Bra
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FormError } from "@/components/ui/field";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
@@ -68,13 +69,13 @@ export function MembershipSaleView({ user }: { user: CurrentUser }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold">Bán gói tháng</h1>
-        <p className="max-w-2xl text-sm text-neutral-600">
+      <h1 className="text-2xl font-bold">
+        Bán gói tháng
+        <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
           Gói có hiệu lực từ hôm nay, dùng ở mọi chi nhánh, cho cả chỗ có và không laptop. Chỉ bấm bán sau khi đã thu đủ
           tiền. Khách đang ngồi thì phiên hiện tại vẫn tính tiền; gói áp dụng từ lần check-in sau.
-        </p>
-      </div>
+        </InfoTooltip>
+      </h1>
 
       {branches.data && workplaces.length === 0 ? (
         <p className="border border-hairline bg-white p-5 text-sm text-neutral-600">

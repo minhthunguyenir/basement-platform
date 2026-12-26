@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/api-client";
@@ -78,10 +79,12 @@ export function AnnouncementManageView({ user }: { user: CurrentUser }) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-2xl font-bold">Quản lý thông báo</h1>
-          <p className="text-sm text-neutral-600">
-            Bài lên lịch tự hiện khi tới giờ đăng; bài hết hạn tự ẩn. Xóa là ẩn vĩnh viễn với người đọc.
-          </p>
+          <h1 className="text-2xl font-bold">
+            Quản lý thông báo
+            <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
+              Bài lên lịch tự hiện khi tới giờ đăng; bài hết hạn tự ẩn. Xóa là ẩn vĩnh viễn với người đọc.
+            </InfoTooltip>
+          </h1>
         </div>
         <Button className="self-start md:self-auto" onClick={() => setOpen({ kind: "create" })}>
           Soạn thông báo

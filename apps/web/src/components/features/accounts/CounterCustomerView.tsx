@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/field";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
@@ -52,13 +53,13 @@ export function CounterCustomerView() {
 
   return (
     <section className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold">Tạo tài khoản khách</h1>
-        <p className="text-sm text-neutral-600">
+      <h1 className="text-2xl font-bold">
+        Tạo tài khoản khách
+        <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
           Khách không tự đăng ký. Tra số điện thoại trước: khách vãng lai cùng số sẽ được nâng thành thành viên, giữ
           lịch sử và mã cũ.
-        </p>
-      </div>
+        </InfoTooltip>
+      </h1>
 
       <form onSubmit={search} className="flex flex-col gap-3 border border-hairline bg-white p-4 sm:flex-row sm:items-end sm:p-5">
         <Field label="Số điện thoại hoặc mã thành viên" className="flex-1">

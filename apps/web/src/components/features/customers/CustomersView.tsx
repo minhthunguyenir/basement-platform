@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
@@ -135,11 +136,13 @@ export function CustomersView() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-2xl font-bold">Khách hàng</h1>
-          <p className="text-sm text-neutral-600">
-            Khách vãng lai và tài khoản khách của cả chuỗi. Lịch sử ngồi và hóa đơn trong trang chi tiết chỉ gồm chi
-            nhánh bạn được xem.
-          </p>
+          <h1 className="text-2xl font-bold">
+            Khách hàng
+            <InfoTooltip label="Giải thích trang" className="ml-2 -translate-y-0.5">
+              Khách vãng lai và tài khoản khách của cả chuỗi. Lịch sử ngồi và hóa đơn trong trang chi tiết chỉ gồm chi
+              nhánh bạn được xem.
+            </InfoTooltip>
+          </h1>
         </div>
         <Link
           href="/counter/customers"
